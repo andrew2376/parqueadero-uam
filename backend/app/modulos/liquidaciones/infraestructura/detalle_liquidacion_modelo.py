@@ -44,7 +44,7 @@ class DetalleLiquidacionModelo(Base):
         ),
         CheckConstraint(
             "fecha_hora_fin > fecha_hora_inicio",
-         name="ck_detalle_liquidacion_fechas_validas",
+            name="ck_detalle_liquidacion_fechas_validas",
         ),
     )
 

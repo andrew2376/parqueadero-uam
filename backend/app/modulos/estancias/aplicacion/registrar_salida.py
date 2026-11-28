@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -203,8 +202,7 @@ class RegistrarSalida:
             "fecha_hora_salida": ahora,
             "motivo": (
                 "Salida autorizada. Liquidación pagada."
-                if liquidacion_id is not None
-                and liquidacion.estado == "PAGADA"
+                if liquidacion_id is not None and liquidacion.estado == "PAGADA"
                 else (
                     "Salida autorizada. Estancia sin cargo."
                     if liquidacion_id is not None

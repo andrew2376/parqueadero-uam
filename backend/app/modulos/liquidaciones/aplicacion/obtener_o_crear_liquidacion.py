@@ -1,4 +1,3 @@
-
 from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID
@@ -38,13 +37,9 @@ class ObtenerOCrearLiquidacion:
 
         self.repositorio = LiquidacionRepositorioSQLAlchemy(sesion)
 
-        self.calculador = CalcularCostoEstancia(
-            TarifaRepositorioSQLAlchemy(sesion)
-        )
+        self.calculador = CalcularCostoEstancia(TarifaRepositorioSQLAlchemy(sesion))
 
-        self.reloj = reloj or (
-            lambda zona_horaria: datetime.now(ZoneInfo(zona_horaria))
-        )
+        self.reloj = reloj or (lambda zona_horaria: datetime.now(ZoneInfo(zona_horaria)))
 
     def ejecutar(self, estancia_id: UUID) -> LiquidacionModelo:
         """
@@ -56,14 +51,10 @@ class ObtenerOCrearLiquidacion:
             estancia = self.repositorio.bloquear_estancia(estancia_id)
 
             if estancia is None:
-                raise ValueError(
-                    "No existe una estancia activa para generar la liquidación."
-                )
+                raise ValueError("No existe una estancia activa para generar la liquidación.")
 
             # 2. Buscar una liquidación previamente generada.
-            liquidacion_existente = (
-                self.repositorio.buscar_por_estancia_activa(estancia.id)
-            )
+            liquidacion_existente = self.repositorio.buscar_por_estancia_activa(estancia.id)
 
             if liquidacion_existente is not None:
                 self.sesion.commit()
@@ -73,20 +64,13 @@ class ObtenerOCrearLiquidacion:
             sede = self.sesion.get(SedeModelo, estancia.sede_id)
 
             if sede is None:
-                raise ValueError(
-                    "No se encontró la sede asociada a la estancia."
-                )
+                raise ValueError("No se encontró la sede asociada a la estancia.")
 
             # 4. Obtener la fecha y hora de corte.
             fecha_hora_corte = self.reloj(sede.zona_horaria)
 
-            if (
-                fecha_hora_corte.tzinfo is None
-                or fecha_hora_corte.utcoffset() is None
-            ):
-                raise ValueError(
-                    "La fecha de corte debe incluir información de zona horaria."
-                )
+            if fecha_hora_corte.tzinfo is None or fecha_hora_corte.utcoffset() is None:
+                raise ValueError("La fecha de corte debe incluir información de zona horaria.")
 
             # 5. Calcular el costo proporcional de la estancia.
             resultado = self.calculador.ejecutar(

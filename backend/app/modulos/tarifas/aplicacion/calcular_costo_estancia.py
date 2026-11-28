@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -73,9 +72,7 @@ class CalcularCostoEstancia:
         corte_local = fecha_hora_corte.astimezone(zona)
 
         if corte_local <= entrada_local:
-            raise ValueError(
-                "La fecha de corte debe ser posterior a la fecha de entrada."
-            )
+            raise ValueError("La fecha de corte debe ser posterior a la fecha de entrada.")
 
         tipo_normalizado = tipo_vehiculo.strip().upper()
         if tipo_normalizado not in {"CARRO", "MOTO"}:
@@ -93,8 +90,7 @@ class CalcularCostoEstancia:
 
             if tarifa is None:
                 raise ValueError(
-                    "No existe una tarifa vigente para "
-                    f"{tipo_normalizado} en {cursor.isoformat()}."
+                    f"No existe una tarifa vigente para {tipo_normalizado} en {cursor.isoformat()}."
                 )
 
             franja = determinar_franja_horaria(cursor, zona_horaria)
@@ -116,29 +112,19 @@ class CalcularCostoEstancia:
             fin_segmento = min(limites)
 
             if fin_segmento <= cursor:
-                raise ValueError(
-                    "No fue posible avanzar al siguiente segmento de tarifa."
-                )
+                raise ValueError("No fue posible avanzar al siguiente segmento de tarifa.")
 
-            segundos = int(
-                (fin_segmento - cursor).total_seconds()
-            )
+            segundos = int((fin_segmento - cursor).total_seconds())
 
             tarifa_periodo = tarifa.obtener_valor(franja)
 
-            valor_segmento = (
-                tarifa_periodo
-                * Decimal(segundos)
-                / SEGUNDOS_PERIODO_TARIFARIO
-            )
+            valor_segmento = tarifa_periodo * Decimal(segundos) / SEGUNDOS_PERIODO_TARIFARIO
 
             segmentos.append(
                 SegmentoCostoEstancia(
                     tarifa_id=tarifa.id,
                     version_tarifa=tarifa.version,
-                    tarifa_aplicada=(
-                        f"{tipo_normalizado}_{franja.value}_V{tarifa.version}"
-                    ),
+                    tarifa_aplicada=(f"{tipo_normalizado}_{franja.value}_V{tarifa.version}"),
                     franja_horaria=franja,
                     fecha_hora_inicio=cursor,
                     fecha_hora_fin=fin_segmento,
@@ -179,9 +165,7 @@ class CalcularCostoEstancia:
             ("corte", fecha_hora_corte),
         ):
             if fecha.tzinfo is None or fecha.utcoffset() is None:
-                raise ValueError(
-                    f"La fecha y hora de {nombre} debe incluir zona horaria."
-                )
+                raise ValueError(f"La fecha y hora de {nombre} debe incluir zona horaria.")
 
     @staticmethod
     def _siguiente_cambio_franja(
@@ -199,11 +183,7 @@ class CalcularCostoEstancia:
             datetime.combine(hoy, time(18, 0), tzinfo=zona),
         ]
 
-        futuros = [
-            candidato
-            for candidato in candidatos
-            if candidato > fecha_local
-        ]
+        futuros = [candidato for candidato in candidatos if candidato > fecha_local]
 
         if futuros:
             return min(futuros)

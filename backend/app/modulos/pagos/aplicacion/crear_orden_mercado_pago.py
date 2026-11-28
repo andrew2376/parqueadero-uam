@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -45,35 +44,22 @@ class CrearOrdenMercadoPago:
             raise ValueError("La clave de idempotencia es obligatoria.")
 
         if len(clave_idempotencia) > 100:
-            raise ValueError(
-                "La clave de idempotencia no puede superar 100 caracteres."
-            )
+            raise ValueError("La clave de idempotencia no puede superar 100 caracteres.")
 
         if (cobro_id is None) == (liquidacion_id is None):
-            raise ValueError(
-                "Debe indicar exactamente un cobro o una liquidación."
-            )
+            raise ValueError("Debe indicar exactamente un cobro o una liquidación.")
 
         # Primero se busca una solicitud anterior para respetar
         # la idempotencia incluso si el pago ya fue confirmado.
         orden = (
             self.sesion.query(OrdenMercadoPagoModelo)
-            .filter(
-                OrdenMercadoPagoModelo.clave_idempotencia
-                == clave_idempotencia
-            )
+            .filter(OrdenMercadoPagoModelo.clave_idempotencia == clave_idempotencia)
             .first()
         )
 
         if orden is not None:
-            if (
-                orden.cobro_id != cobro_id
-                or orden.liquidacion_id != liquidacion_id
-            ):
-                raise ValueError(
-                    "La clave de idempotencia ya fue utilizada "
-                    "para otra operación."
-                )
+            if orden.cobro_id != cobro_id or orden.liquidacion_id != liquidacion_id:
+                raise ValueError("La clave de idempotencia ya fue utilizada para otra operación.")
 
             if orden.checkout_url:
                 return self._respuesta(orden)
@@ -91,27 +77,19 @@ class CrearOrdenMercadoPago:
                 raise ValueError("La liquidación no existe.")
 
             if liquidacion.estado == "SIN_CARGO":
-                raise ValueError(
-                    "Esta liquidación no requiere pago."
-                )
+                raise ValueError("Esta liquidación no requiere pago.")
 
             if liquidacion.estado != "PENDIENTE":
-                raise ValueError(
-                    "La liquidación no está pendiente de pago."
-                )
+                raise ValueError("La liquidación no está pendiente de pago.")
 
             pago_existente = (
                 self.sesion.query(PagoModelo)
-                .filter(
-                    PagoModelo.liquidacion_id == liquidacion_id
-                )
+                .filter(PagoModelo.liquidacion_id == liquidacion_id)
                 .first()
             )
 
             if pago_existente is not None:
-                raise ValueError(
-                    "Esta liquidación ya se encuentra pagada."
-                )
+                raise ValueError("Esta liquidación ya se encuentra pagada.")
 
             estancia = self.sesion.get(
                 EstanciaModelo,
@@ -119,27 +97,19 @@ class CrearOrdenMercadoPago:
             )
 
             if estancia is None:
-                raise ValueError(
-                    "No se encontró la estancia de la liquidación."
-                )
+                raise ValueError("No se encontró la estancia de la liquidación.")
 
             placa = estancia.placa
             valor = Decimal(str(liquidacion.valor_total))
 
         else:
-            cobro = (
-                self.sesion.query(CobroModelo)
-                .filter(CobroModelo.id == cobro_id)
-                .first()
-            )
+            cobro = self.sesion.query(CobroModelo).filter(CobroModelo.id == cobro_id).first()
 
             if cobro is None:
                 raise ValueError("El cobro no existe.")
 
             pago_existente = (
-                self.sesion.query(PagoModelo)
-                .filter(PagoModelo.cobro_id == cobro_id)
-                .first()
+                self.sesion.query(PagoModelo).filter(PagoModelo.cobro_id == cobro_id).first()
             )
 
             if pago_existente is not None:
@@ -149,9 +119,7 @@ class CrearOrdenMercadoPago:
             valor = Decimal(str(cobro.valor_tarifa))
 
         if valor <= 0:
-            raise ValueError(
-                "El valor de la operación debe ser mayor que cero."
-            )
+            raise ValueError("El valor de la operación debe ser mayor que cero.")
 
         # Crear y guardar la orden interna antes de llamar al proveedor.
         if orden is None:
@@ -182,10 +150,7 @@ class CrearOrdenMercadoPago:
             # En un reintento se conserva el importe y la referencia
             # originales de la orden.
             if orden.valor != valor:
-                raise ValueError(
-                    "El valor de la operación cambió respecto "
-                    "a la orden original."
-                )
+                raise ValueError("El valor de la operación cambió respecto a la orden original.")
 
             external_reference = orden.external_reference
             valor = Decimal(str(orden.valor))
@@ -218,10 +183,7 @@ class CrearOrdenMercadoPago:
         checkout_url = respuesta.get("checkout_url")
 
         if not proveedor_order_id or not checkout_url:
-            raise ValueError(
-                "Mercado Pago no devolvió el identificador "
-                "o el enlace de checkout."
-            )
+            raise ValueError("Mercado Pago no devolvió el identificador o el enlace de checkout.")
 
         orden.proveedor_order_id = str(proveedor_order_id)
         orden.checkout_url = checkout_url

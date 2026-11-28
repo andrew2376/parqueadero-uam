@@ -1,4 +1,3 @@
-
 import hashlib
 import hmac
 from datetime import datetime
@@ -44,11 +43,7 @@ class ConfirmarPagoMercadoPago:
         if not timestamp or not firma_recibida:
             return False
 
-        manifest = (
-            f"id:{data_id.lower()};"
-            f"request-id:{request_id};"
-            f"ts:{timestamp};"
-        )
+        manifest = f"id:{data_id.lower()};request-id:{request_id};ts:{timestamp};"
 
         firma_esperada = hmac.new(
             secreto.encode("utf-8"),
@@ -66,10 +61,7 @@ class ConfirmarPagoMercadoPago:
         try:
             orden = (
                 self.sesion.query(OrdenMercadoPagoModelo)
-                .filter(
-                    OrdenMercadoPagoModelo.proveedor_order_id
-                    == proveedor_order_id
-                )
+                .filter(OrdenMercadoPagoModelo.proveedor_order_id == proveedor_order_id)
                 .with_for_update()
                 .first()
             )
@@ -80,16 +72,11 @@ class ConfirmarPagoMercadoPago:
             if str(datos_proveedor.get("id")) != proveedor_order_id:
                 raise ValueError("El identificador de la orden no coincide.")
 
-            if (
-                datos_proveedor.get("external_reference")
-                != orden.external_reference
-            ):
+            if datos_proveedor.get("external_reference") != orden.external_reference:
                 raise ValueError("La referencia externa no coincide.")
 
             valor_orden = Decimal(str(datos_proveedor.get("total_amount", "0")))
-            valor_pagado = Decimal(
-                str(datos_proveedor.get("total_paid_amount", "0"))
-            )
+            valor_pagado = Decimal(str(datos_proveedor.get("total_paid_amount", "0")))
 
             if valor_orden != Decimal(str(orden.valor)):
                 raise ValueError("El importe de la orden no coincide.")
@@ -97,26 +84,21 @@ class ConfirmarPagoMercadoPago:
             if datos_proveedor.get("currency_id") != orden.moneda:
                 raise ValueError("La moneda de la orden no coincide.")
 
-            pagos_proveedor = (
-                datos_proveedor.get("transactions", {}).get("payments", [])
-            )
+            pagos_proveedor = datos_proveedor.get("transactions", {}).get("payments", [])
 
             pago_acreditado = (
                 datos_proveedor.get("status") == "processed"
                 and datos_proveedor.get("status_detail") == "accredited"
                 and bool(pagos_proveedor)
                 and all(
-                    pago.get("status") == "processed"
-                    and pago.get("status_detail") == "accredited"
+                    pago.get("status") == "processed" and pago.get("status_detail") == "accredited"
                     for pago in pagos_proveedor
                 )
                 and sum(
-                    (
-                        Decimal(str(pago.get("paid_amount", "0")))
-                        for pago in pagos_proveedor
-                    ),
+                    (Decimal(str(pago.get("paid_amount", "0"))) for pago in pagos_proveedor),
                     Decimal("0"),
-                ) == valor_pagado
+                )
+                == valor_pagado
                 and valor_pagado == Decimal(str(orden.valor))
             )
 
@@ -135,9 +117,7 @@ class ConfirmarPagoMercadoPago:
 
             pago_existente = (
                 self.sesion.query(PagoModelo)
-                .filter(
-                    PagoModelo.clave_idempotencia == clave_pago
-                )
+                .filter(PagoModelo.clave_idempotencia == clave_pago)
                 .first()
             )
 
@@ -152,9 +132,7 @@ class ConfirmarPagoMercadoPago:
             if orden.liquidacion_id is not None:
                 liquidacion = (
                     self.sesion.query(LiquidacionModelo)
-                    .filter(
-                        LiquidacionModelo.id == orden.liquidacion_id
-                    )
+                    .filter(LiquidacionModelo.id == orden.liquidacion_id)
                     .with_for_update()
                     .first()
                 )
@@ -163,19 +141,13 @@ class ConfirmarPagoMercadoPago:
                     raise ValueError("No existe la liquidación asociada.")
 
                 if Decimal(str(liquidacion.valor_total)) != valor_pagado:
-                    raise ValueError(
-                        "El pago no coincide con el valor congelado."
-                    )
+                    raise ValueError("El pago no coincide con el valor congelado.")
 
                 if liquidacion.estado == "PAGADA":
-                    raise ValueError(
-                        "La liquidación ya fue pagada mediante otra operación."
-                    )
+                    raise ValueError("La liquidación ya fue pagada mediante otra operación.")
 
                 if liquidacion.estado != "PENDIENTE":
-                    raise ValueError(
-                        "La liquidación ya no está pendiente de pago."
-                    )
+                    raise ValueError("La liquidación ya no está pendiente de pago.")
 
                 pago = PagoModelo(
                     id=uuid4(),
@@ -221,10 +193,7 @@ class ConfirmarPagoMercadoPago:
             self.sesion.rollback()
             pago_existente = (
                 self.sesion.query(PagoModelo)
-                .filter(
-                    PagoModelo.clave_idempotencia
-                    == f"mercado-pago-order:{proveedor_order_id}"
-                )
+                .filter(PagoModelo.clave_idempotencia == f"mercado-pago-order:{proveedor_order_id}")
                 .first()
             )
 

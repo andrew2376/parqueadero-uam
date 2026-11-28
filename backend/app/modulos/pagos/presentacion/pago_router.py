@@ -1,4 +1,3 @@
-
 from fastapi import (
     APIRouter,
     Depends,
@@ -82,10 +81,7 @@ def consultar_liquidacion(
     if estancia is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                f"No se encontró una estancia activa para la placa "
-                f"{placa_normalizada}."
-            ),
+            detail=(f"No se encontró una estancia activa para la placa {placa_normalizada}."),
         )
 
     # 3. Obtener la sede de la estancia.
@@ -181,10 +177,7 @@ def registrar_pago_efectivo(
 
         if "no existe" in mensaje.lower():
             codigo = status.HTTP_404_NOT_FOUND
-        elif (
-            "ya" in mensaje.lower()
-            or "idempotencia" in mensaje.lower()
-        ):
+        elif "ya" in mensaje.lower() or "idempotencia" in mensaje.lower():
             codigo = status.HTTP_409_CONFLICT
         else:
             codigo = status.HTTP_422_UNPROCESSABLE_ENTITY
@@ -231,10 +224,7 @@ def crear_orden_mercado_pago(
 
         if "no existe" in mensaje.lower():
             codigo = status.HTTP_404_NOT_FOUND
-        elif (
-            "ya" in mensaje.lower()
-            or "idempotencia" in mensaje.lower()
-        ):
+        elif "ya" in mensaje.lower() or "idempotencia" in mensaje.lower():
             codigo = status.HTTP_409_CONFLICT
         else:
             codigo = status.HTTP_422_UNPROCESSABLE_ENTITY
@@ -243,7 +233,6 @@ def crear_orden_mercado_pago(
             status_code=codigo,
             detail=mensaje,
         ) from error
-
 
 
 @router.post(
@@ -298,10 +287,7 @@ async def recibir_webhook_mercado_pago(
 
     datos_evento = cuerpo.get("data", {})
 
-    if (
-        cuerpo.get("type") != "order"
-        or str(datos_evento.get("id", "")).lower() != data_id.lower()
-    ):
+    if cuerpo.get("type") != "order" or str(datos_evento.get("id", "")).lower() != data_id.lower():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Los datos del evento no coinciden con la notificación.",
@@ -337,4 +323,3 @@ async def recibir_webhook_mercado_pago(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),
         ) from error
-

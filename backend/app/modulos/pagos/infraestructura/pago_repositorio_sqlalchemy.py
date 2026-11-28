@@ -1,4 +1,3 @@
-
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -18,9 +17,7 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
     ) -> Pago | None:
         modelo = (
             self.sesion.query(PagoModelo)
-            .filter(
-                PagoModelo.clave_idempotencia == clave_idempotencia
-            )
+            .filter(PagoModelo.clave_idempotencia == clave_idempotencia)
             .first()
         )
 
@@ -33,11 +30,7 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
         self,
         cobro_id: UUID,
     ) -> Pago | None:
-        modelo = (
-            self.sesion.query(PagoModelo)
-            .filter(PagoModelo.cobro_id == cobro_id)
-            .first()
-        )
+        modelo = self.sesion.query(PagoModelo).filter(PagoModelo.cobro_id == cobro_id).first()
 
         if modelo is None:
             return None
@@ -50,9 +43,7 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
     ) -> Pago | None:
         modelo = (
             self.sesion.query(PagoModelo)
-            .filter(
-                PagoModelo.liquidacion_id == liquidacion_id
-            )
+            .filter(PagoModelo.liquidacion_id == liquidacion_id)
             .first()
         )
 

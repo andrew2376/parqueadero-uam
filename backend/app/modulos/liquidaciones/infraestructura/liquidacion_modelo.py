@@ -33,12 +33,8 @@ class LiquidacionModelo(Base):
             "uq_liquidacion_estancia_activa",
             "estancia_id",
             unique=True,
-            postgresql_where=text(
-                "estado IN ('PENDIENTE', 'PAGADA', 'SIN_CARGO')"
-            ),
-            sqlite_where=text(
-                "estado IN ('PENDIENTE', 'PAGADA', 'SIN_CARGO')"
-            ),
+            postgresql_where=text("estado IN ('PENDIENTE', 'PAGADA', 'SIN_CARGO')"),
+            sqlite_where=text("estado IN ('PENDIENTE', 'PAGADA', 'SIN_CARGO')"),
         ),
         Index(
             "ix_liquidaciones_estancia_id",

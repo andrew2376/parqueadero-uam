@@ -1,4 +1,3 @@
-
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -23,9 +22,7 @@ class PagoEfectivoCrear(BaseModel):
     @model_validator(mode="after")
     def validar_origen_pago(self):
         if (self.cobro_id is None) == (self.liquidacion_id is None):
-            raise ValueError(
-                "Debe indicar exactamente un cobro o una liquidación."
-            )
+            raise ValueError("Debe indicar exactamente un cobro o una liquidación.")
         return self
 
 
@@ -88,9 +85,7 @@ class OrdenMercadoPagoCrear(BaseModel):
     @model_validator(mode="after")
     def validar_origen_orden(self):
         if (self.cobro_id is None) == (self.liquidacion_id is None):
-            raise ValueError(
-                "Debe indicar exactamente un cobro o una liquidación."
-            )
+            raise ValueError("Debe indicar exactamente un cobro o una liquidación.")
         return self
 
 

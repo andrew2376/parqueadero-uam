@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -18,12 +17,20 @@ SEDE_ID = uuid4()
 ESTANCIA_ID = uuid4()
 
 FECHA_ENTRADA = datetime(
-    2026, 11, 28, 8, 0,
+    2026,
+    11,
+    28,
+    8,
+    0,
     tzinfo=ZoneInfo(ZONA),
 )
 
 FECHA_CORTE = datetime(
-    2026, 11, 28, 10, 0,
+    2026,
+    11,
+    28,
+    10,
+    0,
     tzinfo=ZoneInfo(ZONA),
 )
 
@@ -51,11 +58,7 @@ class RepositorioFalso:
             id=uuid4(),
             estancia_id=estancia_id,
             valor_total=resultado.valor_total,
-            estado=(
-                "SIN_CARGO"
-                if resultado.valor_total == Decimal("0")
-                else "PENDIENTE"
-            ),
+            estado=("SIN_CARGO" if resultado.valor_total == Decimal("0") else "PENDIENTE"),
         )
 
         return self.liquidacion_guardada
@@ -149,9 +152,7 @@ def test_reutilizar_liquidacion_existente(monkeypatch):
 
 
 def test_crear_liquidacion_cuando_no_existe(monkeypatch):
-    caso, sesion, repositorio, calculador, resultado_esperado = (
-        preparar_caso(monkeypatch)
-    )
+    caso, sesion, repositorio, calculador, resultado_esperado = preparar_caso(monkeypatch)
 
     resultado = caso.ejecutar(ESTANCIA_ID)
 
@@ -202,9 +203,7 @@ def test_rechazar_estancia_que_no_esta_activa(monkeypatch):
 
 
 def test_crear_liquidacion_sin_cargo(monkeypatch):
-    caso, sesion, repositorio, calculador, resultado_esperado = (
-        preparar_caso(monkeypatch)
-    )
+    caso, sesion, repositorio, calculador, resultado_esperado = preparar_caso(monkeypatch)
 
     resultado_esperado.valor_total = Decimal("0.00")
 

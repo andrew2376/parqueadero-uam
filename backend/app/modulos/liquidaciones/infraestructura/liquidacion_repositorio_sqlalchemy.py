@@ -1,4 +1,3 @@
-
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -78,11 +77,7 @@ class LiquidacionRepositorioSQLAlchemy:
         No ejecuta commit: la transacción queda bajo el control
         del caso de uso que coordina la operación.
         """
-        estado = (
-            "SIN_CARGO"
-            if resultado.valor_total == 0
-            else "PENDIENTE"
-        )
+        estado = "SIN_CARGO" if resultado.valor_total == 0 else "PENDIENTE"
 
         liquidacion = LiquidacionModelo(
             estancia_id=estancia_id,

@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -40,16 +39,10 @@ class RegistrarPagoEfectivo:
             raise ValueError("El valor del pago debe ser mayor que cero.")
 
         if (cobro_id is None) == (liquidacion_id is None):
-            raise ValueError(
-                "El pago debe estar asociado a un cobro o a una liquidación."
-            )
+            raise ValueError("El pago debe estar asociado a un cobro o a una liquidación.")
 
         try:
-            pago_existente = (
-                self.repositorio.buscar_por_clave_idempotencia(
-                    clave_idempotencia
-                )
-            )
+            pago_existente = self.repositorio.buscar_por_clave_idempotencia(clave_idempotencia)
 
             if pago_existente is not None:
                 self._validar_reintento(
@@ -76,11 +69,7 @@ class RegistrarPagoEfectivo:
         except IntegrityError:
             self.sesion.rollback()
 
-            pago_existente = (
-                self.repositorio.buscar_por_clave_idempotencia(
-                    clave_idempotencia
-                )
-            )
+            pago_existente = self.repositorio.buscar_por_clave_idempotencia(clave_idempotencia)
 
             if pago_existente is not None:
                 self._validar_reintento(
@@ -92,20 +81,12 @@ class RegistrarPagoEfectivo:
                 return pago_existente
 
             if liquidacion_id is not None:
-                pago_existente = (
-                    self.repositorio.buscar_por_liquidacion(
-                        liquidacion_id
-                    )
-                )
+                pago_existente = self.repositorio.buscar_por_liquidacion(liquidacion_id)
             else:
-                pago_existente = self.repositorio.buscar_por_cobro(
-                    cobro_id
-                )
+                pago_existente = self.repositorio.buscar_por_cobro(cobro_id)
 
             if pago_existente is not None:
-                raise ValueError(
-                    "Esta liquidación o cobro ya se encuentra pagado."
-                ) from None
+                raise ValueError("Esta liquidación o cobro ya se encuentra pagado.") from None
 
             raise
 
@@ -130,30 +111,21 @@ class RegistrarPagoEfectivo:
             raise ValueError("La liquidación no existe.")
 
         if liquidacion.estado == "SIN_CARGO":
-            raise ValueError(
-                "Esta liquidación no requiere pago."
-            )
+            raise ValueError("Esta liquidación no requiere pago.")
 
         if liquidacion.estado != "PENDIENTE":
-            raise ValueError(
-                "La liquidación no está pendiente de pago."
-            )
+            raise ValueError("La liquidación no está pendiente de pago.")
 
-        pago_previo = self.repositorio.buscar_por_liquidacion(
-            liquidacion_id
-        )
+        pago_previo = self.repositorio.buscar_por_liquidacion(liquidacion_id)
 
         if pago_previo is not None:
-            raise ValueError(
-                "Esta liquidación ya se encuentra pagada."
-            )
+            raise ValueError("Esta liquidación ya se encuentra pagada.")
 
         valor_liquidacion = Decimal(str(liquidacion.valor_total))
 
         if valor != valor_liquidacion:
             raise ValueError(
-                "El valor del pago no coincide con el valor congelado "
-                "de la liquidación."
+                "El valor del pago no coincide con el valor congelado de la liquidación."
             )
 
         pago = Pago(
@@ -180,11 +152,7 @@ class RegistrarPagoEfectivo:
         clave_idempotencia: str,
         valor: Decimal,
     ) -> Pago:
-        cobro = (
-            self.sesion.query(CobroModelo)
-            .filter(CobroModelo.id == cobro_id)
-            .first()
-        )
+        cobro = self.sesion.query(CobroModelo).filter(CobroModelo.id == cobro_id).first()
 
         if cobro is None:
             raise ValueError("El cobro no existe.")
@@ -197,9 +165,7 @@ class RegistrarPagoEfectivo:
         valor_cobro = Decimal(str(cobro.valor_tarifa))
 
         if valor != valor_cobro:
-            raise ValueError(
-                "El valor del pago no coincide con el valor del cobro."
-            )
+            raise ValueError("El valor del pago no coincide con el valor del cobro.")
 
         pago = Pago(
             id=uuid4(),
@@ -229,6 +195,5 @@ class RegistrarPagoEfectivo:
             or pago.valor != valor
         ):
             raise ValueError(
-                "La clave de idempotencia ya fue utilizada "
-                "con otra operación o valor."
+                "La clave de idempotencia ya fue utilizada con otra operación o valor."
             )

@@ -1,4 +1,3 @@
-
 import hashlib
 import hmac
 
@@ -20,11 +19,7 @@ def crear_firma(
     timestamp: str = TIMESTAMP,
     secreto: str = SECRETO,
 ) -> str:
-    manifest = (
-        f"id:{data_id.lower()};"
-        f"request-id:{request_id};"
-        f"ts:{timestamp};"
-    )
+    manifest = f"id:{data_id.lower()};request-id:{request_id};ts:{timestamp};"
 
     firma = hmac.new(
         secreto.encode("utf-8"),
