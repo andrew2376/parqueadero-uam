@@ -104,9 +104,7 @@ def obtener_resumen_panel(
 
     # 3. Ingresos y salidas de hoy
     zona_horaria = ZoneInfo(obtener_configuracion().zona_horaria)
-    inicio_hoy_local = datetime.now(zona_horaria).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    inicio_hoy_local = datetime.now(zona_horaria).replace(hour=0, minute=0, second=0, microsecond=0)
     inicio_hoy = inicio_hoy_local.astimezone(UTC)
     inicio_manana = (inicio_hoy_local + timedelta(days=1)).astimezone(UTC)
 
@@ -136,7 +134,9 @@ def obtener_resumen_panel(
 
     actividad: list[ActividadRecienteItem] = []
     for ev in eventos:
-        hora_str = ev.fecha_hora.astimezone(zona_horaria).strftime("%H:%M") if ev.fecha_hora else "--:--"
+        hora_str = (
+            ev.fecha_hora.astimezone(zona_horaria).strftime("%H:%M") if ev.fecha_hora else "--:--"
+        )
         actividad.append(
             ActividadRecienteItem(
                 tipo="LECTURA",
@@ -149,9 +149,7 @@ def obtener_resumen_panel(
     # Si no hay eventos LPR aún, usamos las estancias recientes como actividad
     if not actividad:
         for est in estancias_activas[:5]:
-            hora_str = (
-                est.fecha_hora_entrada.astimezone(zona_horaria).strftime("%H:%M")
-            )
+            hora_str = est.fecha_hora_entrada.astimezone(zona_horaria).strftime("%H:%M")
             actividad.append(
                 ActividadRecienteItem(
                     tipo="INGRESO",
