@@ -12,7 +12,7 @@ import { Subscription, interval } from 'rxjs';
       <div class="header-titles">
         <h1 class="sede-title">{{ metricas?.sede_nombre || 'Sede Principal UAM' }}</h1>
       </div>
-      <button class="btn-refresh" (click)="cargarMetricas()">🔄 Refrescar</button>
+      <button class="btn-refresh" (click)="cargarMetricas()">Refrescar</button>
     </div>
 
     <div class="kpi-grid">
@@ -26,7 +26,7 @@ import { Subscription, interval } from 'rxjs';
         <span class="kpi-label">Cupos disponibles</span>
         <span class="kpi-value">{{ metricas?.cupos_disponibles ?? 0 }}</span>
         <span class="kpi-subdetail">
-          🚗 {{ metricas?.cupos_carro_disponibles ?? 0 }} carros | 🏍️ {{ metricas?.cupos_moto_disponibles ?? 0 }} motos
+          {{ metricas?.cupos_carro_disponibles ?? 0 }} carros | {{ metricas?.cupos_moto_disponibles ?? 0 }} motos
         </span>
       </div>
       <div class="kpi-card">
@@ -63,7 +63,7 @@ import { Subscription, interval } from 'rxjs';
           <div class="activity-row" *ngFor="let item of metricas!.actividad_reciente">
             <span>
               <span class="activity-badge" [class.badge-in]="item.tipo === 'INGRESO'" [class.badge-out]="item.tipo === 'SALIDA'">
-                {{ item.tipo === 'SALIDA' ? '🔴 Salida:' : '🟢 ' + (item.tipo === 'INGRESO' ? 'Ingreso:' : 'Lectura:') }}
+                {{ item.tipo === 'SALIDA' ? 'Salida:' : (item.tipo === 'INGRESO' ? 'Ingreso:' : 'Lectura:') }}
               </span>
               <b> {{ item.placa }}</b>
             </span>
@@ -87,7 +87,8 @@ import { Subscription, interval } from 'rxjs';
           <tr>
             <th>Placa</th>
             <th>Tipo</th>
-            <th>Ingreso</th>
+            <th>Fecha de ingreso</th>
+            <th>Hora de ingreso</th>
             <th>Estado</th>
           </tr>
         </thead>
@@ -95,6 +96,7 @@ import { Subscription, interval } from 'rxjs';
           <tr *ngFor="let v of metricas!.vehiculos_activos">
             <td><b>{{ v.placa }}</b></td>
             <td>{{ v.tipo_vehiculo }}</td>
+            <td>{{ v.fecha_ingreso }}</td>
             <td>{{ v.ingreso }}</td>
             <td><span class="badge-in">Dentro</span></td>
           </tr>

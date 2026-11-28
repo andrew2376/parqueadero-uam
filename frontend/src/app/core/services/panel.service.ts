@@ -12,6 +12,7 @@ export interface ActividadReciente {
 export interface VehiculoActivo {
   placa: string;
   tipo_vehiculo: string;
+  fecha_ingreso: string;
   ingreso: string;
   estado: string;
 }
