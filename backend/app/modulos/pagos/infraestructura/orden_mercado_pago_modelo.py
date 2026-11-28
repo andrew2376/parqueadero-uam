@@ -38,9 +38,27 @@ class OrdenMercadoPagoModelo(Base):
             "valor > 0",
             name="ck_orden_mp_valor_positivo",
         ),
+        CheckConstraint(
+            """
+            (
+                cobro_id IS NOT NULL
+                AND liquidacion_id IS NULL
+            )
+            OR
+            (
+                cobro_id IS NULL
+                AND liquidacion_id IS NOT NULL
+            )
+            """,
+            name="ck_orden_mp_cobro_o_liquidacion",
+        ),
         Index(
             "ix_orden_mp_cobro_id",
             "cobro_id",
+        ),
+        Index(
+            "ix_orden_mp_liquidacion_id",
+            "liquidacion_id",
         ),
     )
 
@@ -49,9 +67,14 @@ class OrdenMercadoPagoModelo(Base):
         default=uuid.uuid4,
     )
 
-    cobro_id: Mapped[uuid.UUID] = mapped_column(
+    cobro_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("cobros.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+
+    liquidacion_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("liquidaciones.id", ondelete="RESTRICT"),
+        nullable=True,
     )
 
     proveedor_order_id: Mapped[str | None] = mapped_column(

@@ -1,3 +1,4 @@
+
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -5,7 +6,7 @@ import { finalize } from 'rxjs/operators';
 
 import {
   CajaService,
-  CobroConsulta,
+  LiquidacionConsulta,
   PagoRegistrado
 } from '../../core/services/caja.service';
 
@@ -20,7 +21,7 @@ export class CajaComponent {
   placa = '';
   efectivoRecibido: number | null = null;
 
-  cobro: CobroConsulta | null = null;
+  liquidacion: LiquidacionConsulta | null = null;
   pagoRegistrado: PagoRegistrado | null = null;
 
   consultando = false;
@@ -34,7 +35,9 @@ export class CajaComponent {
   constructor(private cajaService: CajaService) {}
 
   get totalCobro(): number {
-    return this.cobro ? Number(this.cobro.valor_tarifa) : 0;
+    return this.liquidacion
+      ? Number(this.liquidacion.valor_total)
+      : 0;
   }
 
   get cambio(): number {
@@ -54,8 +57,10 @@ export class CajaComponent {
 
   get puedeConfirmarPago(): boolean {
     return (
-      !!this.cobro &&
-      !this.cobro.pagado &&
+      !!this.liquidacion &&
+      this.liquidacion.requiere_pago &&
+      !this.liquidacion.pagado &&
+      !this.liquidacion.sin_cargo &&
       !this.procesandoPago &&
       this.efectivoRecibido !== null &&
       this.efectivoRecibido >= this.totalCobro &&
@@ -68,43 +73,51 @@ export class CajaComponent {
 
     if (!/^[A-Z0-9]{5,6}$/.test(placaNormalizada)) {
       this.limpiarMensajes();
-      this.mensajeError = 'Ingresa una placa válida de 5 o 6 caracteres.';
+      this.mensajeError =
+        'Ingresa una placa válida de 5 o 6 caracteres.';
       return;
     }
 
     this.consultando = true;
-    this.cobro = null;
+    this.liquidacion = null;
     this.pagoRegistrado = null;
     this.efectivoRecibido = null;
     this.claveIdempotencia = '';
     this.limpiarMensajes();
 
-    this.cajaService.consultarCobro(placaNormalizada)
-      .pipe(finalize(() => {
-        this.consultando = false;
-      }))
+    this.cajaService.consultarLiquidacion(placaNormalizada)
+      .pipe(
+        finalize(() => {
+          this.consultando = false;
+        })
+      )
       .subscribe({
         next: (respuesta) => {
-          this.cobro = respuesta;
+          this.liquidacion = respuesta;
           this.placa = respuesta.placa;
 
           if (respuesta.pagado) {
-            this.mensajeExito = 'Este cobro ya se encuentra pagado.';
+            this.mensajeExito =
+              'Esta liquidación ya se encuentra pagada.';
+          } else if (respuesta.sin_cargo) {
+            this.mensajeExito =
+              'Esta estancia no tiene ningún valor pendiente. Es SIN CARGO.';
           } else {
             this.claveIdempotencia = this.generarClaveIdempotencia();
-            this.mensajeExito = 'Cobro encontrado correctamente.';
+            this.mensajeExito =
+              'Liquidación consultada correctamente. El valor quedó congelado.';
           }
         },
         error: (error) => {
           this.mensajeError =
             error.error?.detail ||
-            'No fue posible consultar el cobro. Verifica la placa e intenta nuevamente.';
+            'No fue posible consultar la liquidación. Verifica la placa e intenta nuevamente.';
         }
       });
   }
 
   confirmarPago(): void {
-    if (!this.cobro || !this.puedeConfirmarPago) {
+    if (!this.liquidacion || !this.puedeConfirmarPago) {
       return;
     }
 
@@ -116,39 +129,43 @@ export class CajaComponent {
     this.limpiarMensajes();
 
     this.cajaService.registrarPagoEfectivo({
-      cobro_id: this.cobro.cobro_id,
+      liquidacion_id: this.liquidacion.liquidacion_id,
       clave_idempotencia: this.claveIdempotencia,
-      valor: this.cobro.valor_tarifa
+      valor: this.liquidacion.valor_total
     })
-    .pipe(finalize(() => {
-      this.procesandoPago = false;
-    }))
-    .subscribe({
-      next: (respuesta) => {
-        this.pagoRegistrado = respuesta;
+      .pipe(
+        finalize(() => {
+          this.procesandoPago = false;
+        })
+      )
+      .subscribe({
+        next: (respuesta) => {
+          this.pagoRegistrado = respuesta;
 
-        if (this.cobro) {
-          this.cobro = {
-            ...this.cobro,
-            pagado: true,
-            pago_id: respuesta.id,
-            fecha_hora_pago: respuesta.fecha_hora_pago
-          };
+          if (this.liquidacion) {
+            this.liquidacion = {
+              ...this.liquidacion,
+              pagado: true,
+              requiere_pago: false,
+              estado_liquidacion: 'PAGADA',
+              pago_id: respuesta.id,
+              fecha_hora_pago: respuesta.fecha_hora_pago
+            };
+          }
+
+          this.mensajeExito = '¡Pago registrado correctamente!';
+        },
+        error: (error) => {
+          this.mensajeError =
+            error.error?.detail ||
+            'No fue posible registrar el pago. Puedes volver a intentarlo.';
         }
-
-        this.mensajeExito = '¡Pago registrado correctamente!';
-      },
-      error: (error) => {
-        this.mensajeError =
-          error.error?.detail ||
-          'No fue posible registrar el pago. Puedes volver a intentarlo.';
-      }
-    });
+      });
   }
 
   nuevaConsulta(): void {
     this.placa = '';
-    this.cobro = null;
+    this.liquidacion = null;
     this.pagoRegistrado = null;
     this.efectivoRecibido = null;
     this.claveIdempotencia = '';

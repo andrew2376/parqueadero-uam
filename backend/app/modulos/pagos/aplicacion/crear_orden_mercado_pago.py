@@ -4,6 +4,10 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import Session
 
 from app.modulos.cobros.infraestructura.cobro_modelo import CobroModelo
+from app.modulos.estancias.infraestructura.estancia_modelo import EstanciaModelo
+from app.modulos.liquidaciones.infraestructura.liquidacion_modelo import (
+    LiquidacionModelo,
+)
 from app.modulos.pagos.infraestructura.mercado_pago_cliente import (
     MercadoPagoCliente,
 )
@@ -24,9 +28,11 @@ class CrearOrdenMercadoPago:
 
     def ejecutar(
         self,
-        cobro_id: UUID,
+        cobro_id: UUID | None,
         email: str,
         clave_idempotencia: str,
+        *,
+        liquidacion_id: UUID | None = None,
     ) -> dict:
         email = email.strip().lower()
         clave_idempotencia = clave_idempotencia.strip()
@@ -40,21 +46,11 @@ class CrearOrdenMercadoPago:
         if len(clave_idempotencia) > 100:
             raise ValueError("La clave de idempotencia no puede superar 100 caracteres.")
 
-        # Verificar que el cobro exista.
-        cobro = self.sesion.query(CobroModelo).filter(CobroModelo.id == cobro_id).first()
+        if (cobro_id is None) == (liquidacion_id is None):
+            raise ValueError("Debe indicar exactamente un cobro o una liquidación.")
 
-        if cobro is None:
-            raise ValueError("El cobro no existe.")
-
-        # Verificar que el cobro no tenga un pago registrado.
-        pago_existente = (
-            self.sesion.query(PagoModelo).filter(PagoModelo.cobro_id == cobro_id).first()
-        )
-
-        if pago_existente is not None:
-            raise ValueError("Este cobro ya se encuentra pagado.")
-
-        # Buscar una orden anterior con la misma clave.
+        # Primero se busca una solicitud anterior para respetar
+        # la idempotencia incluso si el pago ya fue confirmado.
         orden = (
             self.sesion.query(OrdenMercadoPagoModelo)
             .filter(OrdenMercadoPagoModelo.clave_idempotencia == clave_idempotencia)
@@ -62,32 +58,78 @@ class CrearOrdenMercadoPago:
         )
 
         if orden is not None:
-            if orden.cobro_id != cobro_id:
-                raise ValueError("La clave de idempotencia ya fue utilizada para otro cobro.")
+            if orden.cobro_id != cobro_id or orden.liquidacion_id != liquidacion_id:
+                raise ValueError("La clave de idempotencia ya fue utilizada para otra operación.")
 
-            # Si ya tenemos el enlace, devolvemos la orden existente.
             if orden.checkout_url:
                 return self._respuesta(orden)
 
-            # Si no hay enlace, reutilizamos la orden y sus identificadores.
-            # No creamos otra orden interna ni cambiamos la clave.
-            valor = Decimal(str(orden.valor))
-            external_reference = orden.external_reference
+        # Obtener el importe y la placa desde el origen correspondiente.
+        if liquidacion_id is not None:
+            liquidacion = (
+                self.sesion.query(LiquidacionModelo)
+                .filter(LiquidacionModelo.id == liquidacion_id)
+                .with_for_update()
+                .first()
+            )
+
+            if liquidacion is None:
+                raise ValueError("La liquidación no existe.")
+
+            if liquidacion.estado == "SIN_CARGO":
+                raise ValueError("Esta liquidación no requiere pago.")
+
+            if liquidacion.estado != "PENDIENTE":
+                raise ValueError("La liquidación no está pendiente de pago.")
+
+            pago_existente = (
+                self.sesion.query(PagoModelo)
+                .filter(PagoModelo.liquidacion_id == liquidacion_id)
+                .first()
+            )
+
+            if pago_existente is not None:
+                raise ValueError("Esta liquidación ya se encuentra pagada.")
+
+            estancia = self.sesion.get(
+                EstanciaModelo,
+                liquidacion.estancia_id,
+            )
+
+            if estancia is None:
+                raise ValueError("No se encontró la estancia de la liquidación.")
+
+            placa = estancia.placa
+            valor = Decimal(str(liquidacion.valor_total))
 
         else:
+            cobro = self.sesion.query(CobroModelo).filter(CobroModelo.id == cobro_id).first()
+
+            if cobro is None:
+                raise ValueError("El cobro no existe.")
+
+            pago_existente = (
+                self.sesion.query(PagoModelo).filter(PagoModelo.cobro_id == cobro_id).first()
+            )
+
+            if pago_existente is not None:
+                raise ValueError("Este cobro ya se encuentra pagado.")
+
+            placa = cobro.placa
             valor = Decimal(str(cobro.valor_tarifa))
 
-            if valor <= 0:
-                raise ValueError("El valor del cobro debe ser mayor que cero.")
+        if valor <= 0:
+            raise ValueError("El valor de la operación debe ser mayor que cero.")
 
-            # Crear identificadores internos.
+        # Crear y guardar la orden interna antes de llamar al proveedor.
+        if orden is None:
             orden_id = uuid4()
             external_reference = str(orden_id)
 
-            # Guardar primero la orden pendiente.
             orden = OrdenMercadoPagoModelo(
                 id=orden_id,
-                cobro_id=cobro.id,
+                cobro_id=cobro_id,
+                liquidacion_id=liquidacion_id,
                 external_reference=external_reference,
                 estado="CREATING",
                 valor=valor,
@@ -104,19 +146,27 @@ class CrearOrdenMercadoPago:
                 self.sesion.rollback()
                 raise
 
-        # Construir la solicitud para Mercado Pago.
+        else:
+            # En un reintento se conserva el importe y la referencia
+            # originales de la orden.
+            if orden.valor != valor:
+                raise ValueError("El valor de la operación cambió respecto a la orden original.")
+
+            external_reference = orden.external_reference
+            valor = Decimal(str(orden.valor))
+
         datos_orden = {
             "type": "online",
             "processing_mode": "manual",
             "total_amount": f"{valor:.2f}",
             "external_reference": external_reference,
-            "description": f"Pago de parqueadero - Placa {cobro.placa}",
+            "description": f"Pago de parqueadero - Placa {placa}",
             "payer": {
                 "email": email,
             },
             "items": [
                 {
-                    "title": f"Servicio de parqueadero - {cobro.placa}",
+                    "title": f"Servicio de parqueadero - {placa}",
                     "quantity": 1,
                     "unit_price": f"{valor:.2f}",
                 }
@@ -124,8 +174,6 @@ class CrearOrdenMercadoPago:
         }
 
         # Se conserva la misma clave de idempotencia en cada reintento.
-        # Si hay un error de conexión, la orden queda pendiente para
-        # permitir recuperar la respuesta sin crear otra orden.
         respuesta = self.cliente.crear_orden(
             datos=datos_orden,
             clave_idempotencia=clave_idempotencia,
@@ -155,10 +203,11 @@ class CrearOrdenMercadoPago:
     @staticmethod
     def _respuesta(orden: OrdenMercadoPagoModelo) -> dict:
         return {
-            "orden_id": str(orden.id),
-            "cobro_id": str(orden.cobro_id),
+            "orden_id": orden.id,
+            "cobro_id": orden.cobro_id,
+            "liquidacion_id": orden.liquidacion_id,
             "estado": orden.estado,
-            "valor": str(orden.valor),
+            "valor": orden.valor,
             "moneda": orden.moneda,
             "checkout_url": orden.checkout_url,
             "external_reference": orden.external_reference,
