@@ -1,3 +1,4 @@
+
 from abc import ABC, abstractmethod
 from uuid import UUID
 
@@ -18,7 +19,15 @@ class PagoRepositorio(ABC):
         self,
         cobro_id: UUID,
     ) -> Pago | None:
-        """Busca el pago asociado a un cobro."""
+        """Busca el pago asociado a un cobro antiguo."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def buscar_por_liquidacion(
+        self,
+        liquidacion_id: UUID,
+    ) -> Pago | None:
+        """Busca el pago asociado a una liquidación."""
         raise NotImplementedError
 
     @abstractmethod

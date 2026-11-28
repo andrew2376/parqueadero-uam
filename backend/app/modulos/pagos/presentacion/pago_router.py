@@ -1,14 +1,25 @@
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.configuracion import obtener_configuracion
 from app.infraestructura.base_datos.conexion import obtener_sesion
-from app.modulos.cobros.infraestructura.cobro_modelo import CobroModelo
 from app.modulos.estancias.infraestructura.estancia_modelo import EstanciaModelo
+from app.modulos.liquidaciones.aplicacion.obtener_o_crear_liquidacion import (
+    ObtenerOCrearLiquidacion,
+)
+from app.modulos.pagos.aplicacion.confirmar_pago_mercado_pago import (
+    ConfirmarPagoMercadoPago,
+)
 from app.modulos.pagos.aplicacion.crear_orden_mercado_pago import (
     CrearOrdenMercadoPago,
 )
@@ -24,14 +35,13 @@ from app.modulos.pagos.infraestructura.pago_repositorio_sqlalchemy import (
     PagoRepositorioSQLAlchemy,
 )
 from app.modulos.pagos.presentacion.esquemas_pago import (
-    CobroConsultaRespuesta,
+    LiquidacionConsultaRespuesta,
     OrdenMercadoPagoCrear,
     OrdenMercadoPagoRespuesta,
     PagoEfectivoCrear,
     PagoRespuesta,
 )
 from app.modulos.sedes.infraestructura.sede_modelo import SedeModelo
-from app.modulos.tarifas.dominio.franja_horaria import calcular_dia_operativo
 from app.modulos.vehiculos.dominio.vehiculo import normalizar_placa
 
 router = APIRouter(
@@ -41,10 +51,10 @@ router = APIRouter(
 
 
 @router.get(
-    "/cobros/consulta",
-    response_model=CobroConsultaRespuesta,
+    "/liquidaciones/consulta",
+    response_model=LiquidacionConsultaRespuesta,
 )
-def consultar_cobro(
+def consultar_liquidacion(
     placa: str = Query(..., min_length=5, max_length=10),
     sesion: Session = Depends(obtener_sesion),
 ):
@@ -57,71 +67,78 @@ def consultar_cobro(
             detail=str(error),
         ) from error
 
-    # 2. Obtener la primera sede.
-    sede = sesion.scalars(select(SedeModelo).limit(1)).first()
-
-    if sede is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No hay una sede registrada.",
-        )
-
-    # 3. Calcular el día operativo.
-    ahora = datetime.now(ZoneInfo(sede.zona_horaria))
-
-    dia_operativo = calcular_dia_operativo(
-        fecha_hora=ahora,
-        zona_horaria=sede.zona_horaria,
-        inicio_dia_operativo=sede.inicio_dia_operativo,
-    )
-
-    # 4. Buscar el cobro existente.
-    cobro = (
-        sesion.query(CobroModelo)
-        .filter(
-            CobroModelo.placa == placa_normalizada,
-            CobroModelo.sede_id == sede.id,
-            CobroModelo.dia_operativo == dia_operativo,
-        )
-        .first()
-    )
-
-    if cobro is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                f"No se encontró un cobro para la placa "
-                f"{placa_normalizada} en el día operativo actual."
-            ),
-        )
-
-    # 5. Consultar si el cobro ya tiene un pago registrado.
-    pago = sesion.query(PagoModelo).filter(PagoModelo.cobro_id == cobro.id).first()
-
-    # 6. Consultar si el vehículo todavía está dentro de la sede.
-    estancia_activa = (
-        sesion.query(EstanciaModelo)
-        .filter(
-            EstanciaModelo.sede_id == sede.id,
+    # 2. Buscar la estancia activa.
+    estancia = sesion.scalars(
+        select(EstanciaModelo)
+        .where(
             EstanciaModelo.placa == placa_normalizada,
             EstanciaModelo.estado == "DENTRO",
             EstanciaModelo.fecha_hora_salida.is_(None),
         )
-        .first()
-    )
+        .order_by(EstanciaModelo.fecha_hora_entrada.desc())
+        .limit(1)
+    ).first()
 
-    return CobroConsultaRespuesta(
-        cobro_id=cobro.id,
+    if estancia is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"No se encontró una estancia activa para la placa "
+                f"{placa_normalizada}."
+            ),
+        )
+
+    # 3. Obtener la sede de la estancia.
+    sede = sesion.get(SedeModelo, estancia.sede_id)
+
+    if sede is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No se encontró la sede asociada a la estancia.",
+        )
+
+    # 4. Obtener o crear la liquidación congelada.
+    caso_uso = ObtenerOCrearLiquidacion(sesion)
+
+    try:
+        liquidacion = caso_uso.ejecutar(estancia.id)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
+
+    # 5. Consultar el pago asociado a la liquidación.
+    pago = sesion.scalars(
+        select(PagoModelo)
+        .where(
+            PagoModelo.liquidacion_id == liquidacion.id,
+        )
+        .limit(1)
+    ).first()
+
+    # 6. Determinar el estado de la liquidación.
+    pagado = liquidacion.estado == "PAGADA"
+    sin_cargo = liquidacion.estado == "SIN_CARGO"
+    requiere_pago = liquidacion.estado == "PENDIENTE"
+
+    return LiquidacionConsultaRespuesta(
+        estancia_id=estancia.id,
+        liquidacion_id=liquidacion.id,
         sede_id=sede.id,
         sede_nombre=sede.nombre,
-        placa=cobro.placa,
-        dia_operativo=cobro.dia_operativo,
-        tarifa_aplicada=cobro.tarifa_aplicada,
-        valor_tarifa=cobro.valor_tarifa,
-        pagado=pago is not None,
+        placa=estancia.placa,
+        fecha_hora_entrada=estancia.fecha_hora_entrada,
+        fecha_hora_corte=liquidacion.fecha_hora_corte,
+        valor_total=liquidacion.valor_total,
+        estado_liquidacion=liquidacion.estado,
+        requiere_pago=requiere_pago,
+        sin_cargo=sin_cargo,
+        pagado=pagado,
         pago_id=pago.id if pago else None,
         fecha_hora_pago=pago.fecha_hora_pago if pago else None,
-        vehiculo_dentro=estancia_activa is not None,
+        vehiculo_dentro=True,
     )
 
 
@@ -144,6 +161,7 @@ def registrar_pago_efectivo(
     try:
         pago = caso_uso.ejecutar(
             cobro_id=datos.cobro_id,
+            liquidacion_id=datos.liquidacion_id,
             clave_idempotencia=datos.clave_idempotencia,
             valor=datos.valor,
         )
@@ -151,6 +169,7 @@ def registrar_pago_efectivo(
         return {
             "id": pago.id,
             "cobro_id": pago.cobro_id,
+            "liquidacion_id": pago.liquidacion_id,
             "medio_pago": pago.medio_pago,
             "valor": pago.valor,
             "fecha_hora_pago": pago.fecha_hora_pago,
@@ -162,7 +181,10 @@ def registrar_pago_efectivo(
 
         if "no existe" in mensaje.lower():
             codigo = status.HTTP_404_NOT_FOUND
-        elif "ya" in mensaje.lower() or "idempotencia" in mensaje.lower():
+        elif (
+            "ya" in mensaje.lower()
+            or "idempotencia" in mensaje.lower()
+        ):
             codigo = status.HTTP_409_CONFLICT
         else:
             codigo = status.HTTP_422_UNPROCESSABLE_ENTITY
@@ -193,6 +215,7 @@ def crear_orden_mercado_pago(
     try:
         return caso_uso.ejecutar(
             cobro_id=datos.cobro_id,
+            liquidacion_id=datos.liquidacion_id,
             email=datos.email,
             clave_idempotencia=datos.clave_idempotencia,
         )
@@ -208,7 +231,10 @@ def crear_orden_mercado_pago(
 
         if "no existe" in mensaje.lower():
             codigo = status.HTTP_404_NOT_FOUND
-        elif "ya" in mensaje.lower() or "idempotencia" in mensaje.lower():
+        elif (
+            "ya" in mensaje.lower()
+            or "idempotencia" in mensaje.lower()
+        ):
             codigo = status.HTTP_409_CONFLICT
         else:
             codigo = status.HTTP_422_UNPROCESSABLE_ENTITY
@@ -217,3 +243,98 @@ def crear_orden_mercado_pago(
             status_code=codigo,
             detail=mensaje,
         ) from error
+
+
+
+@router.post(
+    "/mercado-pago/webhook",
+    status_code=status.HTTP_200_OK,
+)
+async def recibir_webhook_mercado_pago(
+    request: Request,
+    data_id: str = Query(..., alias="data.id"),
+    tipo: str = Query(..., alias="type"),
+    x_signature: str | None = Header(None, alias="x-signature"),
+    x_request_id: str | None = Header(None, alias="x-request-id"),
+    sesion: Session = Depends(obtener_sesion),
+):
+    configuracion = obtener_configuracion()
+    secreto = configuracion.mercado_pago_webhook_secret
+
+    if not secreto:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="La firma secreta de Mercado Pago no está configurada.",
+        )
+
+    firma_valida = ConfirmarPagoMercadoPago.validar_firma(
+        data_id=data_id,
+        firma=x_signature,
+        request_id=x_request_id,
+        secreto=secreto,
+    )
+
+    if not firma_valida:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Firma de notificación inválida.",
+        )
+
+    # Ignorar eventos distintos a las órdenes.
+    if tipo != "order":
+        return {
+            "recibido": True,
+            "procesado": False,
+            "mensaje": "Evento ignorado.",
+        }
+
+    try:
+        cuerpo = await request.json()
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El cuerpo de la notificación no es JSON válido.",
+        ) from error
+
+    datos_evento = cuerpo.get("data", {})
+
+    if (
+        cuerpo.get("type") != "order"
+        or str(datos_evento.get("id", "")).lower() != data_id.lower()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Los datos del evento no coinciden con la notificación.",
+        )
+
+    cliente = MercadoPagoCliente(configuracion)
+
+    try:
+        # Nunca confiamos en el estado enviado por el webhook.
+        # Consultamos directamente la orden al proveedor.
+        orden_proveedor = cliente.consultar_orden(data_id)
+
+        caso_uso = ConfirmarPagoMercadoPago(sesion)
+
+        resultado = caso_uso.ejecutar(
+            proveedor_order_id=data_id,
+            datos_proveedor=orden_proveedor,
+        )
+
+        return {
+            "recibido": True,
+            **resultado,
+        }
+
+    except MercadoPagoError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(error),
+        ) from error
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
+

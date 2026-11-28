@@ -5,6 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app.infraestructura.base_datos import modelos  # noqa: F401
 from app.infraestructura.base_datos.conexion import Base
 from app.modulos.auditoria.dominio.auditoria import Auditoria
 from app.modulos.auditoria.infraestructura.auditoria_modelo import AuditoriaModelo

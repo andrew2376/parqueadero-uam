@@ -1,10 +1,11 @@
+
 <div class="caja-page">
 
   <header class="page-header">
     <div>
       <h1 class="header-title">Caja y pagos</h1>
       <p class="header-subtitle">
-        Consulta los cobros pendientes y registra pagos en efectivo.
+        Consulta liquidaciones y registra pagos en efectivo.
       </p>
     </div>
     <div class="header-icon">💵</div>
@@ -16,7 +17,9 @@
       <div class="card-header">
         <div>
           <h2 class="card-title">Consultar vehículo</h2>
-          <p class="card-subtitle">Ingresa la placa para consultar su cobro.</p>
+          <p class="card-subtitle">
+            Ingresa la placa para calcular o recuperar su liquidación.
+          </p>
         </div>
         <span class="section-icon">🚘</span>
       </div>
@@ -41,81 +44,109 @@
           class="btn-primary"
           [disabled]="consultando || procesandoPago"
         >
-          {{ consultando ? 'Consultando...' : '🔍 Consultar cobro' }}
+          {{ consultando ? 'Consultando...' : '🔍 Consultar liquidación' }}
         </button>
       </form>
 
       <p class="help-text">
-        Se consulta el cobro generado durante el ingreso del vehículo.
+        El sistema consulta la estancia activa y conserva el valor de la
+        primera liquidación generada.
       </p>
     </section>
 
     <section class="card detalle-card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Detalle del cobro</h2>
-          <p class="card-subtitle">Información obtenida del sistema.</p>
+          <h2 class="card-title">Detalle de la liquidación</h2>
+          <p class="card-subtitle">
+            Información calculada por el sistema.
+          </p>
         </div>
         <span class="section-icon">📄</span>
       </div>
 
-      @if (cobro) {
+      @if (liquidacion) {
         <div class="detalle-contenido">
 
           <div class="placa-destacada">
             <span class="placa-label">PLACA DEL VEHÍCULO</span>
-            <strong>{{ cobro.placa }}</strong>
+            <strong>{{ liquidacion.placa }}</strong>
           </div>
 
           <div class="dato-row">
             <span>Sede</span>
-            <strong>{{ cobro.sede_nombre }}</strong>
+            <strong>{{ liquidacion.sede_nombre }}</strong>
           </div>
 
           <div class="dato-row">
-            <span>Día operativo</span>
-            <strong>{{ cobro.dia_operativo }}</strong>
+            <span>Fecha de entrada</span>
+            <strong>
+              {{ formatearFecha(liquidacion.fecha_hora_entrada) }}
+            </strong>
           </div>
 
           <div class="dato-row">
-            <span>Tarifa aplicada</span>
-            <strong>{{ cobro.tarifa_aplicada }}</strong>
+            <span>Fecha de corte</span>
+            <strong>
+              {{ formatearFecha(liquidacion.fecha_hora_corte) }}
+            </strong>
           </div>
 
           <div class="dato-row">
             <span>Vehículo</span>
             <strong>
-              {{ cobro.vehiculo_dentro ? 'Dentro del parqueadero' : 'Fuera del parqueadero' }}
+              {{ liquidacion.vehiculo_dentro
+                ? 'Dentro del parqueadero'
+                : 'Fuera del parqueadero' }}
             </strong>
           </div>
 
           <div class="dato-row">
             <span>Estado</span>
-            @if (cobro.pagado) {
+
+            @if (liquidacion.pagado) {
               <span class="status-badge paid">Pagado</span>
+            } @else if (liquidacion.sin_cargo) {
+              <span class="status-badge paid">Sin cargo</span>
             } @else {
               <span class="status-badge pending">Pendiente</span>
             }
           </div>
 
-          <div class="total-box">
-            <span>Total a pagar</span>
-            <strong>{{ formatearMoneda(cobro.valor_tarifa) }}</strong>
+          <div class="dato-row">
+            <span>Identificador de liquidación</span>
+            <strong>{{ liquidacion.liquidacion_id }}</strong>
           </div>
 
-          @if (cobro.pagado) {
+          <div class="total-box">
+            <span>Total a pagar</span>
+            <strong>{{ formatearMoneda(liquidacion.valor_total) }}</strong>
+          </div>
+
+          @if (liquidacion.pagado) {
             <div class="paid-notice">
-              <strong>✓ Este cobro ya fue pagado.</strong>
-              @if (cobro.fecha_hora_pago) {
-                <span>Fecha de pago: {{ formatearFecha(cobro.fecha_hora_pago) }}</span>
+              <strong>✓ Esta liquidación ya fue pagada.</strong>
+              @if (liquidacion.fecha_hora_pago) {
+                <span>
+                  Fecha de pago:
+                  {{ formatearFecha(liquidacion.fecha_hora_pago) }}
+                </span>
               }
             </div>
           }
+
+          @if (liquidacion.sin_cargo) {
+            <div class="paid-notice">
+              <strong>✓ Esta estancia no genera ningún cobro.</strong>
+              <span>No se requiere registrar un pago.</span>
+            </div>
+          }
+
         </div>
       } @else {
         <div class="empty-state">
           <span class="empty-icon">🧾</span>
-          <strong>Sin cobro consultado</strong>
+          <strong>Sin liquidación consultada</strong>
           <p>Busca un vehículo para visualizar su información.</p>
         </div>
       }
@@ -125,17 +156,21 @@
       <div class="card-header">
         <div>
           <h2 class="card-title">Recibir efectivo</h2>
-          <p class="card-subtitle">Registra el dinero recibido y confirma el pago.</p>
+          <p class="card-subtitle">
+            Registra el dinero recibido y confirma el pago.
+          </p>
         </div>
         <span class="section-icon">💰</span>
       </div>
 
-      @if (cobro && !cobro.pagado) {
+      @if (liquidacion?.requiere_pago && !liquidacion?.pagado) {
         <div class="pago-contenido">
 
           <div class="total-pago">
-            <span>Total del cobro</span>
-            <strong>{{ formatearMoneda(cobro.valor_tarifa) }}</strong>
+            <span>Total de la liquidación</span>
+            <strong>
+              {{ formatearMoneda(liquidacion!.valor_total) }}
+            </strong>
           </div>
 
           <div class="form-group">
@@ -153,9 +188,14 @@
           </div>
 
           @if (efectivoRecibido !== null && efectivoRecibido > 0) {
-            <div class="cambio-box" [class.insuficiente]="efectivoInsuficiente">
+            <div
+              class="cambio-box"
+              [class.insuficiente]="efectivoInsuficiente"
+            >
               <span>
-                {{ efectivoInsuficiente ? 'Dinero insuficiente' : 'Cambio a devolver' }}
+                {{ efectivoInsuficiente
+                  ? 'Dinero insuficiente'
+                  : 'Cambio a devolver' }}
               </span>
 
               <strong>
@@ -165,7 +205,9 @@
               </strong>
 
               @if (efectivoInsuficiente) {
-                <small>El efectivo recibido no cubre el total.</small>
+                <small>
+                  El efectivo recibido no cubre el total.
+                </small>
               }
             </div>
           }
@@ -176,18 +218,26 @@
             [disabled]="!puedeConfirmarPago"
             (click)="confirmarPago()"
           >
-            {{ procesandoPago ? 'Registrando pago...' : 'Confirmar pago' }}
+            {{ procesandoPago
+              ? 'Registrando pago...'
+              : 'Confirmar pago' }}
           </button>
 
           <p class="help-text text-center">
-            Se registrará el valor exacto del cobro.
+            Se registrará el valor exacto de la liquidación congelada.
           </p>
         </div>
-      } @else if (cobro?.pagado) {
+      } @else if (liquidacion?.pagado) {
         <div class="empty-state success-state">
           <span class="empty-icon">✅</span>
           <strong>Pago completado</strong>
-          <p>Este cobro no requiere otro pago.</p>
+          <p>Esta liquidación no requiere otro pago.</p>
+        </div>
+      } @else if (liquidacion?.sin_cargo) {
+        <div class="empty-state success-state">
+          <span class="empty-icon">✓</span>
+          <strong>Estancia sin cargo</strong>
+          <p>No se debe registrar ningún pago.</p>
         </div>
       } @else {
         <div class="empty-state">
@@ -197,6 +247,7 @@
         </div>
       }
     </section>
+
   </div>
 
   @if (mensajeError) {
@@ -230,7 +281,7 @@
 
         <div class="dato-row">
           <span>Placa</span>
-          <strong>{{ cobro?.placa }}</strong>
+          <strong>{{ liquidacion?.placa }}</strong>
         </div>
 
         <div class="dato-row">
@@ -240,16 +291,24 @@
 
         <div class="dato-row">
           <span>Valor registrado</span>
-          <strong>{{ formatearMoneda(pagoRegistrado.valor) }}</strong>
+          <strong>
+            {{ formatearMoneda(pagoRegistrado.valor) }}
+          </strong>
         </div>
 
         <div class="dato-row">
           <span>Fecha y hora</span>
-          <strong>{{ formatearFecha(pagoRegistrado.fecha_hora_pago) }}</strong>
+          <strong>
+            {{ formatearFecha(pagoRegistrado.fecha_hora_pago) }}
+          </strong>
         </div>
       </div>
 
-      <button type="button" class="btn-secondary" (click)="nuevaConsulta()">
+      <button
+        type="button"
+        class="btn-secondary"
+        (click)="nuevaConsulta()"
+      >
         Nueva consulta
       </button>
     </section>

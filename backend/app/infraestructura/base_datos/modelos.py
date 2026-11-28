@@ -12,6 +12,10 @@ from app.modulos.carriles.infraestructura.carril_modelo import CarrilModelo  # n
 from app.modulos.cobros.infraestructura.cobro_modelo import CobroModelo  # noqa: F401
 from app.modulos.estancias.infraestructura.estancia_modelo import EstanciaModelo  # noqa: F401
 from app.modulos.eventos_lectura.infraestructura.evento_lectura_modelo import EventoLecturaModelo  # noqa: F401
+from app.modulos.liquidaciones.infraestructura.detalle_liquidacion_modelo import (  # noqa: F401
+    DetalleLiquidacionModelo,
+)
+from app.modulos.liquidaciones.infraestructura.liquidacion_modelo import LiquidacionModelo  # noqa: F401
 from app.modulos.pagos.infraestructura.orden_mercado_pago_modelo import (  # noqa: F401
     OrdenMercadoPagoModelo,
 )

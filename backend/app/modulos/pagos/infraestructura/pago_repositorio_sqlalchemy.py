@@ -1,3 +1,6 @@
+
+from uuid import UUID
+
 from sqlalchemy.orm import Session
 
 from app.modulos.pagos.dominio.pago import Pago
@@ -15,7 +18,9 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
     ) -> Pago | None:
         modelo = (
             self.sesion.query(PagoModelo)
-            .filter(PagoModelo.clave_idempotencia == clave_idempotencia)
+            .filter(
+                PagoModelo.clave_idempotencia == clave_idempotencia
+            )
             .first()
         )
 
@@ -26,9 +31,30 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
 
     def buscar_por_cobro(
         self,
-        cobro_id,
+        cobro_id: UUID,
     ) -> Pago | None:
-        modelo = self.sesion.query(PagoModelo).filter(PagoModelo.cobro_id == cobro_id).first()
+        modelo = (
+            self.sesion.query(PagoModelo)
+            .filter(PagoModelo.cobro_id == cobro_id)
+            .first()
+        )
+
+        if modelo is None:
+            return None
+
+        return self._convertir_a_dominio(modelo)
+
+    def buscar_por_liquidacion(
+        self,
+        liquidacion_id: UUID,
+    ) -> Pago | None:
+        modelo = (
+            self.sesion.query(PagoModelo)
+            .filter(
+                PagoModelo.liquidacion_id == liquidacion_id
+            )
+            .first()
+        )
 
         if modelo is None:
             return None
@@ -42,6 +68,7 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
         modelo = PagoModelo(
             id=pago.id,
             cobro_id=pago.cobro_id,
+            liquidacion_id=pago.liquidacion_id,
             medio_pago=pago.medio_pago,
             valor=pago.valor,
             fecha_hora_pago=pago.fecha_hora_pago,
@@ -49,7 +76,7 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
         )
 
         self.sesion.add(modelo)
-        self.sesion.commit()
+        self.sesion.flush()
         self.sesion.refresh(modelo)
 
         return self._convertir_a_dominio(modelo)
@@ -61,6 +88,7 @@ class PagoRepositorioSQLAlchemy(PagoRepositorio):
         return Pago(
             id=modelo.id,
             cobro_id=modelo.cobro_id,
+            liquidacion_id=modelo.liquidacion_id,
             medio_pago=modelo.medio_pago,
             valor=modelo.valor,
             fecha_hora_pago=modelo.fecha_hora_pago,
