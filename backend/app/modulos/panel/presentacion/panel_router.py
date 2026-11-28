@@ -1,12 +1,14 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.configuracion import obtener_configuracion
 from app.infraestructura.base_datos.conexion import obtener_sesion
 from app.modulos.estancias.infraestructura.estancia_modelo import EstanciaModelo
 from app.modulos.eventos_lectura.infraestructura.evento_lectura_modelo import (
@@ -30,6 +32,7 @@ class ActividadRecienteItem(BaseModel):
 class VehiculoActivoItem(BaseModel):
     placa: str
     tipo_vehiculo: str
+    fecha_ingreso: str
     ingreso: str
     estado: str
 
@@ -100,15 +103,19 @@ def obtener_resumen_panel(
     )
 
     # 3. Ingresos y salidas de hoy
-    ahora_utc = datetime.now(UTC)
-    inicio_hoy = datetime(ahora_utc.year, ahora_utc.month, ahora_utc.day, tzinfo=UTC)
+    zona_horaria = ZoneInfo(obtener_configuracion().zona_horaria)
+    inicio_hoy_local = datetime.now(zona_horaria).replace(hour=0, minute=0, second=0, microsecond=0)
+    inicio_hoy = inicio_hoy_local.astimezone(UTC)
+    inicio_manana = (inicio_hoy_local + timedelta(days=1)).astimezone(UTC)
 
     stmt_ingresos_hoy = select(func.count(EstanciaModelo.id)).where(
-        EstanciaModelo.fecha_hora_entrada >= inicio_hoy
+        EstanciaModelo.fecha_hora_entrada >= inicio_hoy,
+        EstanciaModelo.fecha_hora_entrada < inicio_manana,
     )
     stmt_salidas_hoy = select(func.count(EstanciaModelo.id)).where(
         EstanciaModelo.fecha_hora_salida.is_not(None),
         EstanciaModelo.fecha_hora_salida >= inicio_hoy,
+        EstanciaModelo.fecha_hora_salida < inicio_manana,
     )
     if sede:
         stmt_ingresos_hoy = stmt_ingresos_hoy.where(EstanciaModelo.sede_id == sede.id)
@@ -127,7 +134,9 @@ def obtener_resumen_panel(
 
     actividad: list[ActividadRecienteItem] = []
     for ev in eventos:
-        hora_str = ev.fecha_hora.strftime("%H:%M") if ev.fecha_hora else "--:--"
+        hora_str = (
+            ev.fecha_hora.astimezone(zona_horaria).strftime("%H:%M") if ev.fecha_hora else "--:--"
+        )
         actividad.append(
             ActividadRecienteItem(
                 tipo="LECTURA",
@@ -140,9 +149,7 @@ def obtener_resumen_panel(
     # Si no hay eventos LPR aún, usamos las estancias recientes como actividad
     if not actividad:
         for est in estancias_activas[:5]:
-            hora_str = (
-                est.fecha_hora_entrada.strftime("%H:%M") if est.fecha_hora_entrada else "--:--"
-            )
+            hora_str = est.fecha_hora_entrada.astimezone(zona_horaria).strftime("%H:%M")
             actividad.append(
                 ActividadRecienteItem(
                     tipo="INGRESO",
@@ -155,7 +162,7 @@ def obtener_resumen_panel(
     # 5. Lista de vehículos dentro
     lista_activos: list[VehiculoActivoItem] = []
     for est in estancias_activas:
-        hora_str = est.fecha_hora_entrada.strftime("%H:%M") if est.fecha_hora_entrada else "--:--"
+        ingreso_local = est.fecha_hora_entrada.astimezone(zona_horaria)
         tipo_legible = (
             "Automóvil"
             if (est.tipo_vehiculo or "").upper() in ("CARRO", "AUTOMOVIL")
@@ -165,7 +172,8 @@ def obtener_resumen_panel(
             VehiculoActivoItem(
                 placa=est.placa,
                 tipo_vehiculo=tipo_legible,
-                ingreso=hora_str,
+                fecha_ingreso=ingreso_local.strftime("%d/%m/%Y"),
+                ingreso=ingreso_local.strftime("%H:%M"),
                 estado="Dentro",
             )
         )
