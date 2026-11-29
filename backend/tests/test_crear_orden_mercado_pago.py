@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -106,9 +105,7 @@ def test_crea_orden_correctamente_para_un_cobro():
     assert respuesta["estado"] == "CREATED"
     assert respuesta["valor"] == Decimal("5000.00")
     assert respuesta["moneda"] == "COP"
-    assert respuesta["checkout_url"] == (
-        "https://mercadopago.com/checkout/123"
-    )
+    assert respuesta["checkout_url"] == ("https://mercadopago.com/checkout/123")
 
     cliente.crear_orden.assert_called_once()
 
@@ -118,10 +115,7 @@ def test_crea_orden_correctamente_para_un_cobro():
     assert datos["total_amount"] == "5000.00"
     assert datos["external_reference"] == respuesta["external_reference"]
 
-    assert (
-        cliente.crear_orden.call_args.kwargs["clave_idempotencia"]
-        == "clave-123"
-    )
+    assert cliente.crear_orden.call_args.kwargs["clave_idempotencia"] == "clave-123"
 
     assert len(sesion.agregados) == 1
     assert isinstance(sesion.agregados[0], OrdenMercadoPagoModelo)
@@ -214,9 +208,7 @@ def test_rechaza_cobro_inexistente():
 def test_rechaza_cobro_que_ya_tiene_un_pago():
     caso, sesion, cliente, cobro_id = preparar_caso()
 
-    sesion.resultados[PagoModelo] = [
-        SimpleNamespace(cobro_id=cobro_id)
-    ]
+    sesion.resultados[PagoModelo] = [SimpleNamespace(cobro_id=cobro_id)]
 
     with pytest.raises(ValueError, match="ya se encuentra pagado"):
         caso.ejecutar(
@@ -281,9 +273,7 @@ def test_reutiliza_orden_existente_con_checkout_url():
     )
 
     assert respuesta["orden_id"] == orden_id
-    assert respuesta["checkout_url"] == (
-        "https://mercadopago.com/checkout/existente"
-    )
+    assert respuesta["checkout_url"] == ("https://mercadopago.com/checkout/existente")
 
     cliente.crear_orden.assert_not_called()
     assert sesion.commit_count == 0
@@ -334,9 +324,7 @@ def test_rechaza_respuesta_del_proveedor_sin_checkout_url():
 def test_propaga_error_del_proveedor():
     caso, _, cliente, cobro_id = preparar_caso()
 
-    cliente.crear_orden.side_effect = RuntimeError(
-        "Error simulado del proveedor"
-    )
+    cliente.crear_orden.side_effect = RuntimeError("Error simulado del proveedor")
 
     with pytest.raises(RuntimeError, match="Error simulado"):
         caso.ejecutar(

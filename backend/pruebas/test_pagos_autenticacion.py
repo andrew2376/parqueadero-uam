@@ -1,4 +1,3 @@
-
 from secrets import token_hex
 from types import SimpleNamespace
 from unittest.mock import MagicMock

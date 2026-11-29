@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -140,12 +139,10 @@ def test_crear_orden_controla_error_http(cliente, monkeypatch):
     )
 
     respuesta_http = Mock()
-    respuesta_http.raise_for_status.side_effect = (
-        httpx.HTTPStatusError(
-            "Error HTTP",
-            request=request,
-            response=response,
-        )
+    respuesta_http.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "Error HTTP",
+        request=request,
+        response=response,
     )
 
     monkeypatch.setattr(
@@ -171,12 +168,10 @@ def test_consultar_orden_controla_error_http(cliente, monkeypatch):
     )
 
     respuesta_http = Mock()
-    respuesta_http.raise_for_status.side_effect = (
-        httpx.HTTPStatusError(
-            "Error HTTP",
-            request=request,
-            response=response,
-        )
+    respuesta_http.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "Error HTTP",
+        request=request,
+        response=response,
     )
 
     monkeypatch.setattr(
@@ -191,11 +186,7 @@ def test_consultar_orden_controla_error_http(cliente, monkeypatch):
 def test_crear_orden_controla_error_de_conexion(cliente, monkeypatch):
     monkeypatch.setattr(
         "app.modulos.pagos.infraestructura.mercado_pago_cliente.httpx.post",
-        Mock(
-            side_effect=httpx.ConnectError(
-                "Error de conexión"
-            )
-        ),
+        Mock(side_effect=httpx.ConnectError("Error de conexión")),
     )
 
     with pytest.raises(MercadoPagoError, match="No fue posible conectar"):
@@ -208,11 +199,7 @@ def test_crear_orden_controla_error_de_conexion(cliente, monkeypatch):
 def test_consultar_orden_controla_error_de_conexion(cliente, monkeypatch):
     monkeypatch.setattr(
         "app.modulos.pagos.infraestructura.mercado_pago_cliente.httpx.get",
-        Mock(
-            side_effect=httpx.ConnectError(
-                "Error de conexión"
-            )
-        ),
+        Mock(side_effect=httpx.ConnectError("Error de conexión")),
     )
 
     with pytest.raises(MercadoPagoError, match="No fue posible conectar"):

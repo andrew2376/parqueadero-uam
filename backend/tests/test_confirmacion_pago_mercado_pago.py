@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from decimal import Decimal
 from unittest.mock import Mock
@@ -144,9 +143,7 @@ def test_pago_acreditado_registra_pago_y_actualiza_liquidacion():
     assert pago.cobro_id is None
     assert pago.medio_pago == "MERCADO_PAGO"
     assert pago.valor == VALOR
-    assert pago.clave_idempotencia == (
-        f"mercado-pago-order:{PROVEEDOR_ORDER_ID}"
-    )
+    assert pago.clave_idempotencia == (f"mercado-pago-order:{PROVEEDOR_ORDER_ID}")
 
     sesion.commit.assert_called_once()
 
