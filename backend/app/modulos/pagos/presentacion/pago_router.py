@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.configuracion import obtener_configuracion
 from app.infraestructura.base_datos.conexion import obtener_sesion
+from app.modulos.autenticacion.dominio.usuario import RolUsuario
+from app.modulos.autenticacion.presentacion.dependencias_auth import requerir_rol
 from app.modulos.estancias.infraestructura.estancia_modelo import EstanciaModelo
 from app.modulos.liquidaciones.aplicacion.obtener_o_crear_liquidacion import (
     ObtenerOCrearLiquidacion,
@@ -52,6 +54,7 @@ router = APIRouter(
 @router.get(
     "/liquidaciones/consulta",
     response_model=LiquidacionConsultaRespuesta,
+    dependencies=[Depends(requerir_rol(RolUsuario.OPERADOR))],
 )
 def consultar_liquidacion(
     placa: str = Query(..., min_length=5, max_length=10),
@@ -142,6 +145,7 @@ def consultar_liquidacion(
     "/efectivo",
     response_model=PagoRespuesta,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(requerir_rol(RolUsuario.OPERADOR))],
 )
 def registrar_pago_efectivo(
     datos: PagoEfectivoCrear,
@@ -192,6 +196,7 @@ def registrar_pago_efectivo(
     "/mercado-pago/ordenes",
     response_model=OrdenMercadoPagoRespuesta,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(requerir_rol(RolUsuario.OPERADOR))],
 )
 def crear_orden_mercado_pago(
     datos: OrdenMercadoPagoCrear,
