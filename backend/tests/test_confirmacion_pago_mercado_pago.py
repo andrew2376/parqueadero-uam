@@ -1,9 +1,11 @@
+from datetime import datetime
 from decimal import Decimal
 from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 
+from app.modulos.cobros.infraestructura.cobro_modelo import CobroModelo
 from app.modulos.liquidaciones.infraestructura.liquidacion_modelo import (
     LiquidacionModelo,
 )
@@ -38,11 +40,12 @@ def preparar_caso(
     estado_liquidacion="PENDIENTE",
     estado_orden="created",
     pago_existente=None,
+    liquidacion_encontrada=True,
 ):
     liquidacion = LiquidacionModelo(
         id=uuid4(),
         estancia_id=uuid4(),
-        fecha_hora_corte=__import__("datetime").datetime.now().astimezone(),
+        fecha_hora_corte=datetime.now().astimezone(),
         valor_total=VALOR,
         estado=estado_liquidacion,
     )
@@ -70,7 +73,8 @@ def preparar_caso(
             return ConsultaFalsa(pago_existente)
 
         if modelo is LiquidacionModelo:
-            return ConsultaFalsa(liquidacion)
+            resultado = liquidacion if liquidacion_encontrada else None
+            return ConsultaFalsa(resultado)
 
         raise AssertionError(f"Modelo inesperado: {modelo}")
 
@@ -205,6 +209,150 @@ def test_rechazar_identificador_de_orden_diferente():
 
     with pytest.raises(ValueError, match="identificador"):
         caso.ejecutar(PROVEEDOR_ORDER_ID, datos)
+
+    sesion.add.assert_not_called()
+    sesion.rollback.assert_called_once()
+
+
+def test_rechazar_referencia_externa_diferente():
+    caso, sesion, orden, liquidacion = preparar_caso()
+
+    datos = datos_orden_acreditada()
+    datos["external_reference"] = "referencia-ajena"
+
+    with pytest.raises(ValueError, match="referencia externa"):
+        caso.ejecutar(PROVEEDOR_ORDER_ID, datos)
+
+    sesion.add.assert_not_called()
+    sesion.rollback.assert_called_once()
+
+
+def test_rechazar_moneda_diferente():
+    caso, sesion, orden, liquidacion = preparar_caso()
+
+    datos = datos_orden_acreditada()
+    datos["currency_id"] = "USD"
+
+    with pytest.raises(ValueError, match="moneda"):
+        caso.ejecutar(PROVEEDOR_ORDER_ID, datos)
+
+    sesion.add.assert_not_called()
+    sesion.rollback.assert_called_once()
+
+
+def test_pago_con_importe_total_pagado_incorrecto_no_se_confirma():
+    caso, sesion, orden, liquidacion = preparar_caso()
+
+    datos = datos_orden_acreditada()
+    datos["total_paid_amount"] = "4000.00"
+
+    resultado = caso.ejecutar(PROVEEDOR_ORDER_ID, datos)
+
+    assert resultado["confirmado"] is False
+    assert liquidacion.estado == "PENDIENTE"
+    sesion.add.assert_not_called()
+    sesion.commit.assert_called_once()
+
+
+def test_pago_con_suma_de_transacciones_incorrecta_no_se_confirma():
+    caso, sesion, orden, liquidacion = preparar_caso()
+
+    datos = datos_orden_acreditada()
+    datos["transactions"]["payments"][0]["paid_amount"] = "4000.00"
+
+    resultado = caso.ejecutar(PROVEEDOR_ORDER_ID, datos)
+
+    assert resultado["confirmado"] is False
+    assert liquidacion.estado == "PENDIENTE"
+    sesion.add.assert_not_called()
+    sesion.commit.assert_called_once()
+
+
+def test_pago_con_transaccion_no_acreditada_no_se_confirma():
+    caso, sesion, orden, liquidacion = preparar_caso()
+
+    datos = datos_orden_acreditada()
+    datos["transactions"]["payments"][0]["status"] = "rejected"
+
+    resultado = caso.ejecutar(PROVEEDOR_ORDER_ID, datos)
+
+    assert resultado["confirmado"] is False
+    assert liquidacion.estado == "PENDIENTE"
+    sesion.add.assert_not_called()
+    sesion.commit.assert_called_once()
+
+
+def test_rechazar_liquidacion_inexistente():
+    caso, sesion, orden, liquidacion = preparar_caso(
+        liquidacion_encontrada=False,
+    )
+
+    with pytest.raises(ValueError, match="No existe la liquidación"):
+        caso.ejecutar(
+            PROVEEDOR_ORDER_ID,
+            datos_orden_acreditada(),
+        )
+
+    sesion.add.assert_not_called()
+    sesion.rollback.assert_called_once()
+
+
+def test_rechazar_liquidacion_ya_pagada_sin_pago_registrado():
+    caso, sesion, orden, liquidacion = preparar_caso(
+        estado_liquidacion="PAGADA",
+    )
+
+    with pytest.raises(ValueError, match="ya fue pagada"):
+        caso.ejecutar(
+            PROVEEDOR_ORDER_ID,
+            datos_orden_acreditada(),
+        )
+
+    sesion.add.assert_not_called()
+    sesion.rollback.assert_called_once()
+
+
+def test_pago_acreditado_asociado_a_cobro():
+    caso, sesion, orden, liquidacion = preparar_caso()
+
+    cobro_id = uuid4()
+    cobro = Mock(spec=CobroModelo)
+    cobro.id = cobro_id
+    cobro.valor_tarifa = VALOR
+
+    orden.cobro_id = cobro_id
+    orden.liquidacion_id = None
+    sesion.get.return_value = cobro
+
+    resultado = caso.ejecutar(
+        PROVEEDOR_ORDER_ID,
+        datos_orden_acreditada(),
+    )
+
+    assert resultado["confirmado"] is True
+
+    pago = sesion.add.call_args.args[0]
+
+    assert pago.cobro_id == cobro_id
+    assert pago.liquidacion_id is None
+    assert pago.medio_pago == "MERCADO_PAGO"
+    assert pago.valor == VALOR
+
+    sesion.commit.assert_called_once()
+
+
+def test_rechazar_cobro_inexistente():
+    caso, sesion, orden, liquidacion = preparar_caso()
+
+    orden.cobro_id = uuid4()
+    orden.liquidacion_id = None
+    sesion.get.return_value = None
+
+    with pytest.raises(ValueError, match="No existe el cobro"):
+        caso.ejecutar(
+            PROVEEDOR_ORDER_ID,
+            datos_orden_acreditada(),
+        )
 
     sesion.add.assert_not_called()
     sesion.rollback.assert_called_once()
