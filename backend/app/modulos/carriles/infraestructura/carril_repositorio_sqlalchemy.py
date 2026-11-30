@@ -1,4 +1,3 @@
-
 from uuid import UUID
 
 from sqlalchemy import select
@@ -45,10 +44,7 @@ class CarrilRepositorioSQLAlchemy(CarrilRepositorio):
 
         modelos = self.sesion.scalars(consulta).all()
 
-        return [
-            self._convertir_a_dominio(modelo)
-            for modelo in modelos
-        ]
+        return [self._convertir_a_dominio(modelo) for modelo in modelos]
 
     def actualizar(self, carril: Carril) -> Carril:
         modelo = self.sesion.get(CarrilModelo, carril.id)
