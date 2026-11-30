@@ -55,8 +55,10 @@ class MockQuery:
     def __init__(self, sesion, entidad):
         self.sesion = sesion
         self.entidad = entidad
+        self.filtros = []
 
     def filter(self, *args, **kwargs):
+        self.filtros.extend(args)
         return self
 
     def order_by(self, *args, **kwargs):
@@ -68,6 +70,18 @@ class MockQuery:
     def first(self):
         if self.entidad == SedeModelo:
             return self.sesion.sede
+        if self.entidad == EstanciaModelo:
+            return next(
+                (
+                    estancia
+                    for estancia in self.sesion.estancias
+                    if all(
+                        getattr(estancia, filtro.left.key) == getattr(filtro.right, "value", None)
+                        for filtro in self.filtros
+                    )
+                ),
+                None,
+            )
         return None
 
     def count(self):

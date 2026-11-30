@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.modulos.accesos.aplicacion.validar_reingreso import ValidarReingreso
 from app.modulos.liquidaciones.infraestructura.liquidacion_modelo import (
     LiquidacionModelo,
 )
@@ -15,6 +16,7 @@ from app.modulos.sedes.infraestructura.sede_modelo import SedeModelo
 from app.modulos.tarifas.aplicacion.calcular_costo_estancia import (
     CalcularCostoEstancia,
 )
+from app.modulos.tarifas.dominio.franja_horaria import calcular_dia_operativo
 from app.modulos.tarifas.infraestructura.tarifa_repositorio_sqlalchemy import (
     TarifaRepositorioSQLAlchemy,
 )
@@ -71,6 +73,16 @@ class ObtenerOCrearLiquidacion:
 
             if fecha_hora_corte.tzinfo is None or fecha_hora_corte.utcoffset() is None:
                 raise ValueError("La fecha de corte debe incluir información de zona horaria.")
+
+            dia_operativo = calcular_dia_operativo(
+                fecha_hora_corte, sede.zona_horaria, sede.inicio_dia_operativo
+            )
+            pase = ValidarReingreso(self.sesion).buscar_liquidacion_pagada(
+                estancia.placa, sede, dia_operativo, estancia.fecha_hora_entrada
+            )
+            if pase is not None:
+                self.sesion.commit()
+                return pase
 
             # 5. Calcular el costo proporcional de la estancia.
             resultado = self.calculador.ejecutar(
