@@ -65,6 +65,19 @@ describe('Control de acceso', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       expect(capturar).toHaveBeenCalledTimes(1);
       expect(pantalla.placa()).toBe('DEF456');
+
+      pantalla.registrar();
+      confirmarIngreso();
+      confirmarEvidencia('DEF456');
+      expect(pantalla.placa()).toBe('');
+      expect(pantalla.aplicarLecturaOCR([
+        { variante: 'original', texto: 'DEF456', confianza: 95 },
+      ])).toBe(false);
+      expect(pantalla.placa()).toBe('');
+      expect(pantalla.aplicarLecturaOCR([
+        { variante: 'original', texto: 'ABC123', confianza: 95 },
+      ])).toBe(true);
+      expect(pantalla.placa()).toBe('ABC123');
       fixture.destroy();
       expect(detenerPista).toHaveBeenCalledOnce();
     } finally {

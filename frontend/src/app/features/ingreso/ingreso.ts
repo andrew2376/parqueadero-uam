@@ -7,7 +7,10 @@ import { EMPTY, Subscription, catchError, finalize, switchMap } from 'rxjs';
 import type { Worker } from 'tesseract.js';
 import { clasificarPlaca, normalizarPlaca } from '../../core/models/vehiculo.model';
 import { CarrilActivo, Cupo, Direccion, IngresoService } from '../../core/services/ingreso.service';
-import { compararLecturas, LecturaOCR, prepararVariantes, umbralConfianzaOCR, zonaLectura } from './placa-ocr';
+import {
+  cambioRecuadro, compararLecturas, LecturaOCR, muestraRecuadro, prepararVariantes,
+  umbralConfianzaOCR, zonaLectura,
+} from './placa-ocr';
 
 const mensajesOCR = {
   'sin-texto': 'No se detectó texto en el recuadro. Acerca la placa o mejora la iluminación.',
@@ -33,6 +36,7 @@ export class ControlIngresoComponent implements OnInit {
   private siguienteLectura?: ReturnType<typeof setTimeout>;
   private lecturaAutomatica = false;
   private ultimaPlacaRegistrada = '';
+  private ultimoRecuadro?: Uint8ClampedArray;
   private revisionCamara = 0;
   private revisionPlaca = 0;
   private readonly requiereDigitacion = signal(false);
@@ -91,6 +95,8 @@ export class ControlIngresoComponent implements OnInit {
     const dispositivoAnterior = this.dispositivo();
     const camaraActiva = this.camara() !== 'apagada';
     this.direccion.set(direccion);
+    this.ultimaPlacaRegistrada = '';
+    this.ultimoRecuadro = undefined;
     this.elegirCarrilUnico();
     this.reiniciarResultado();
     this.errorCamara.set('');
@@ -162,10 +168,10 @@ export class ControlIngresoComponent implements OnInit {
     });
   }
 
-  aplicarLecturaOCR(lecturas: readonly LecturaOCR[]): void {
+  aplicarLecturaOCR(lecturas: readonly LecturaOCR[]): boolean {
     const resultado = compararLecturas(lecturas);
     if (resultado.estado === 'sin-texto') this.ultimaPlacaRegistrada = '';
-    if (resultado.estado === 'valida' && resultado.placa === this.ultimaPlacaRegistrada) return;
+    if (resultado.estado === 'valida' && resultado.placa === this.ultimaPlacaRegistrada) return false;
     const valida = resultado.estado === 'valida';
     const bajaConfianza = valida && resultado.confianza < umbralConfianzaOCR;
     this.intervencionManual = false;
@@ -174,6 +180,7 @@ export class ControlIngresoComponent implements OnInit {
     this.errorCamara.set(!valida ? mensajesOCR[resultado.estado] : bajaConfianza
       ? 'Lectura de baja confianza. Digita la placa que verificaste antes de registrar.'
       : '');
+    return valida;
   }
 
   private iniciarLecturaAutomatica(): void {
@@ -204,16 +211,22 @@ export class ControlIngresoComponent implements OnInit {
       this.programarLectura(250);
       return;
     }
-    this.diagnosticoOCR.set([]);
-    this.requiereDigitacion.set(true);
     const revision = this.revisionCamara;
     const revisionPlaca = this.revisionPlaca;
     const capturaVigente = () => revision === this.revisionCamara && revisionPlaca === this.revisionPlaca;
-    this.capturando.set(true);
-    this.errorCamara.set('');
     let reintentar = false;
     let etapa: 'captura' | 'inicio' | 'lectura' = 'captura';
     try {
+      const recuadro = muestraRecuadro(video);
+      if (this.ultimaPlacaRegistrada && this.ultimoRecuadro
+        && !cambioRecuadro(this.ultimoRecuadro, recuadro)) {
+        reintentar = true;
+        return;
+      }
+      this.diagnosticoOCR.set([]);
+      this.requiereDigitacion.set(true);
+      this.capturando.set(true);
+      this.errorCamara.set('');
       const variantes = prepararVariantes(video);
       etapa = 'inicio';
       const { createWorker, PSM } = await import('tesseract.js');
@@ -264,12 +277,13 @@ export class ControlIngresoComponent implements OnInit {
           lecturas.push({ variante, texto: data.text, confianza: data.confidence });
           this.diagnosticoOCR.set([...lecturas]);
         }
-        this.aplicarLecturaOCR(lecturas);
+        const detectada = this.aplicarLecturaOCR(lecturas);
+        this.ultimoRecuadro = recuadro;
         if (this.placa() && !this.requiereDigitacion()) {
           this.barreraAbierta.set(false);
           this.mensaje.set('');
         }
-        reintentar = this.requiereDigitacion();
+        reintentar = !detectada;
       } finally {
         clearTimeout(espera);
         this.rechazarOCR = undefined;
@@ -346,6 +360,7 @@ export class ControlIngresoComponent implements OnInit {
 
   private apagarCamara(): void {
     this.revisionCamara++;
+    this.ultimoRecuadro = undefined;
     this.detenerLecturaAutomatica();
     this.rechazarOCR?.(new Error('La cámara se cerró.'));
     this.cerrarMotor();
