@@ -71,7 +71,7 @@ export class CajaService {
 
     return this.http.get<LiquidacionConsulta>(
       `${this.apiUrl}/liquidaciones/consulta`,
-      { params }
+      { params, timeout: 15_000 }
     );
   }
 

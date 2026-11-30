@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -44,6 +46,8 @@ from app.modulos.pagos.presentacion.esquemas_pago import (
 )
 from app.modulos.sedes.infraestructura.sede_modelo import SedeModelo
 from app.modulos.vehiculos.dominio.vehiculo import normalizar_placa
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/pagos",
@@ -219,9 +223,13 @@ def crear_orden_mercado_pago(
         )
 
     except MercadoPagoError as error:
+        logger.warning("No se pudo crear la orden de Mercado Pago: %s", error)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(error),
+            detail=(
+                "Mercado Pago no está disponible en este momento. "
+                "Puedes registrar el pago en efectivo."
+            ),
         ) from error
 
     except ValueError as error:
