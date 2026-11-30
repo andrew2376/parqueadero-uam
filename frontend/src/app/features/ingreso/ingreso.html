@@ -51,15 +51,9 @@
       @if (camara() === 'conectada') {
         <p>Ubica la placa completa dentro del recuadro.</p>
       }
-      <div class="acciones">
-        <button type="button" (click)="alternarCamara()">
-          {{ camara() === 'apagada' ? 'Activar cámara' : 'Desactivar cámara' }}
-        </button>
-        <button type="button" class="primario"
-          [disabled]="camara() !== 'conectada' || capturando() || registrando()" (click)="capturar()">
-          {{ capturando() ? 'Leyendo placa…' : 'Capturar placa' }}
-        </button>
-      </div>
+      @if (capturando()) {
+        <p role="status">Leyendo placa…</p>
+      }
       @if (errorCamara()) {
         <p class="error" role="alert">{{ errorCamara() }}</p>
       }
@@ -71,7 +65,7 @@
         <label>Placa
           <input #entradaPlaca class="placa" [value]="placa()" [readonly]="registrando()"
             (input)="editarPlaca(entradaPlaca.value)" autocomplete="off" autocapitalize="characters"
-            spellcheck="false" placeholder="Escribe o captura la placa" aria-describedby="revision-placa" />
+            spellcheck="false" placeholder="Escribe la placa si hace falta" aria-describedby="revision-placa" />
         </label>
         <p>Tipo de vehículo: <strong>{{ tipo() === 'CARRO' ? 'Automóvil' : tipo() === 'MOTO' ? 'Motocicleta' : 'Sin identificar' }}</strong></p>
         <p id="revision-placa">Revisa la placa antes de registrar.</p>

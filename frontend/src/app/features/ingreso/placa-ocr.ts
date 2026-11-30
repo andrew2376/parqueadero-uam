@@ -14,8 +14,8 @@ export type ResultadoOCR =
   | { estado: 'sin-texto' | 'invalida' | 'ambigua' };
 
 export function compararLecturas(lecturas: readonly LecturaOCR[]): ResultadoOCR {
-  const candidatas = new Map<string, number>();
-  for (const { texto, confianza } of lecturas) {
+  const candidatas = new Map<string, Map<LecturaOCR['variante'], number>>();
+  for (const { variante, texto, confianza } of lecturas) {
     const puntuacion = typeof confianza === 'number' && Number.isFinite(confianza)
       && confianza >= 0 && confianza <= 100 ? confianza : 0;
     for (const coincidencia of texto.toUpperCase().matchAll(
@@ -23,13 +23,16 @@ export function compararLecturas(lecturas: readonly LecturaOCR[]): ResultadoOCR 
     )) {
       const placa = normalizarPlaca(coincidencia[0]);
       if (clasificarPlaca(placa)) {
-        candidatas.set(placa, Math.min(candidatas.get(placa) ?? puntuacion, puntuacion));
+        const puntuaciones = candidatas.get(placa) ?? new Map<LecturaOCR['variante'], number>();
+        puntuaciones.set(variante, Math.min(puntuaciones.get(variante) ?? puntuacion, puntuacion));
+        candidatas.set(placa, puntuaciones);
       }
     }
   }
   if (candidatas.size === 1) {
-    const [[placa, confianza]] = candidatas;
-    return { estado: 'valida', placa, confianza };
+    const [[placa, puntuaciones]] = candidatas;
+    const [mayor, respaldo] = [...puntuaciones.values()].sort((a, b) => b - a);
+    return { estado: 'valida', placa, confianza: respaldo ?? mayor };
   }
   if (candidatas.size > 1) return { estado: 'ambigua' };
   return { estado: lecturas.some(lectura => lectura.texto.trim()) ? 'invalida' : 'sin-texto' };
@@ -65,18 +68,41 @@ function umbralOtsu(histograma: Uint32Array, total: number, suma: number): numbe
   return umbral;
 }
 
-export function prepararVariantes(video: HTMLVideoElement): {
-  variante: LecturaOCR['variante'];
-  imagen: HTMLCanvasElement;
-}[] {
+function recortePlaca(video: HTMLVideoElement): [number, number, number, number] {
   const proporcionVisor = 16 / 10;
   const anchoVisible = Math.min(video.videoWidth, video.videoHeight * proporcionVisor);
   const altoVisible = Math.min(video.videoHeight, video.videoWidth / proporcionVisor);
   const ancho = Math.max(1, Math.round(anchoVisible * zonaLectura.ancho));
   const alto = Math.max(1, Math.round(altoVisible * zonaLectura.alto));
+  return [(video.videoWidth - ancho) / 2, (video.videoHeight - alto) / 2, ancho, alto];
+}
+
+export function muestraRecuadro(video: HTMLVideoElement): Uint8ClampedArray {
+  const ancho = 32;
+  const alto = 16;
+  const contexto = contextoCanvas(ancho, alto);
+  contexto.drawImage(video, ...recortePlaca(video), 0, 0, ancho, alto);
+  return contexto.getImageData(0, 0, ancho, alto).data;
+}
+
+export function cambioRecuadro(anterior: Uint8ClampedArray, actual: Uint8ClampedArray): boolean {
+  let distintos = 0;
+  for (let i = 0; i < anterior.length; i += 4) {
+    const diferencia = Math.abs(anterior[i] - actual[i])
+      + Math.abs(anterior[i + 1] - actual[i + 1])
+      + Math.abs(anterior[i + 2] - actual[i + 2]);
+    if (diferencia >= 66) distintos++;
+  }
+  return distintos >= anterior.length / 4 * 0.12;
+}
+
+export function prepararVariantes(video: HTMLVideoElement): {
+  variante: LecturaOCR['variante'];
+  imagen: HTMLCanvasElement;
+}[] {
+  const [x, y, ancho, alto] = recortePlaca(video);
   const original = contextoCanvas(ancho, alto);
-  original.drawImage(video, (video.videoWidth - ancho) / 2, (video.videoHeight - alto) / 2,
-    ancho, alto, 0, 0, ancho, alto);
+  original.drawImage(video, x, y, ancho, alto, 0, 0, ancho, alto);
 
   const fuente = original.getImageData(0, 0, ancho, alto);
   const niveles = new Uint8Array(ancho * alto);

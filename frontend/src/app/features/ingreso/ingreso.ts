@@ -1,17 +1,20 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild,
+  Component, DestroyRef, ElementRef, OnInit, afterNextRender, computed, inject, signal, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subscription, catchError, finalize, switchMap } from 'rxjs';
 import type { Worker } from 'tesseract.js';
 import { clasificarPlaca, normalizarPlaca } from '../../core/models/vehiculo.model';
 import { CarrilActivo, Cupo, Direccion, IngresoService } from '../../core/services/ingreso.service';
-import { compararLecturas, LecturaOCR, prepararVariantes, umbralConfianzaOCR, zonaLectura } from './placa-ocr';
+import {
+  cambioRecuadro, compararLecturas, LecturaOCR, muestraRecuadro, prepararVariantes,
+  umbralConfianzaOCR, zonaLectura,
+} from './placa-ocr';
 
 const mensajesOCR = {
   'sin-texto': 'No se detectó texto en el recuadro. Acerca la placa o mejora la iluminación.',
-  invalida: 'Se detectó texto, pero no corresponde a una placa válida. Repite la captura o escríbela.',
+  invalida: 'El texto detectado no corresponde a una placa válida. Alinea la placa o escríbela.',
   ambigua: 'Se encontraron placas distintas. Verifica y escribe la placa correcta.',
 };
 
@@ -29,6 +32,11 @@ export class ControlIngresoComponent implements OnInit {
   private consultaCupos?: Subscription;
   private flujo?: MediaStream;
   private ocr?: Worker;
+  private rechazarOCR?: (error: unknown) => void;
+  private siguienteLectura?: ReturnType<typeof setTimeout>;
+  private lecturaAutomatica = false;
+  private ultimaPlacaRegistrada = '';
+  private ultimoRecuadro?: Uint8ClampedArray;
   private revisionCamara = 0;
   private revisionPlaca = 0;
   private readonly requiereDigitacion = signal(false);
@@ -65,10 +73,9 @@ export class ControlIngresoComponent implements OnInit {
   );
 
   constructor() {
+    afterNextRender(() => { void this.activarCamara(); });
     this.destruccion.onDestroy(() => {
       this.apagarCamara();
-      void this.ocr?.terminate().catch(() => undefined);
-      this.ocr = undefined;
     });
   }
 
@@ -88,6 +95,8 @@ export class ControlIngresoComponent implements OnInit {
     const dispositivoAnterior = this.dispositivo();
     const camaraActiva = this.camara() !== 'apagada';
     this.direccion.set(direccion);
+    this.ultimaPlacaRegistrada = '';
+    this.ultimoRecuadro = undefined;
     this.elegirCarrilUnico();
     this.reiniciarResultado();
     this.errorCamara.set('');
@@ -112,6 +121,7 @@ export class ControlIngresoComponent implements OnInit {
 
   editarPlaca(placa: string): void {
     if (this.registrando()) return;
+    this.detenerLecturaAutomatica();
     this.intervencionManual = true;
     if (this.requiereDigitacion() && clasificarPlaca(placa)) {
       this.requiereDigitacion.set(false);
@@ -119,21 +129,25 @@ export class ControlIngresoComponent implements OnInit {
     }
     this.placa.set(placa);
     this.reiniciarResultado();
+    if (!placa.trim()) this.iniciarLecturaAutomatica();
   }
 
   registrar(): void {
     const carril = this.carril();
     if (!carril || !this.puedeRegistrar()) return;
+    this.detenerLecturaAutomatica();
     const direccion = this.direccion();
     const placa = normalizarPlaca(this.placa());
     const guardarEvidencia = direccion === 'ENTRADA' && this.intervencionManual;
     this.registrando.set(true);
     this.reiniciarResultado();
+    let autorizado = false;
     this.servicio.registrar(direccion, carril, placa).pipe(
       switchMap(resultado => {
         this.barreraAbierta.set(resultado.abierta);
         this.mensaje.set(resultado.mensaje);
         if (!resultado.abierta) return EMPTY;
+        autorizado = true;
         this.cargarCupos();
         if (!guardarEvidencia) return EMPTY;
         return this.servicio.guardarLecturaManual(carril, placa).pipe(catchError(() => {
@@ -142,14 +156,22 @@ export class ControlIngresoComponent implements OnInit {
         }));
       }),
       takeUntilDestroyed(this.destruccion),
-      finalize(() => this.registrando.set(false)),
+      finalize(() => {
+        this.registrando.set(false);
+        if (!autorizado || this.destruccion.destroyed || this.camara() !== 'conectada') return;
+        this.ultimaPlacaRegistrada = placa;
+        this.placa.set('');
+        this.iniciarLecturaAutomatica();
+      }),
     ).subscribe({
       error: error => this.mensaje.set(this.detalle(error, 'No se pudo confirmar el registro con el servidor.')),
     });
   }
 
-  aplicarLecturaOCR(lecturas: readonly LecturaOCR[]): void {
+  aplicarLecturaOCR(lecturas: readonly LecturaOCR[]): boolean {
     const resultado = compararLecturas(lecturas);
+    if (resultado.estado === 'sin-texto') this.ultimaPlacaRegistrada = '';
+    if (resultado.estado === 'valida' && resultado.placa === this.ultimaPlacaRegistrada) return false;
     const valida = resultado.estado === 'valida';
     const bajaConfianza = valida && resultado.confianza < umbralConfianzaOCR;
     this.intervencionManual = false;
@@ -158,77 +180,130 @@ export class ControlIngresoComponent implements OnInit {
     this.errorCamara.set(!valida ? mensajesOCR[resultado.estado] : bajaConfianza
       ? 'Lectura de baja confianza. Digita la placa que verificaste antes de registrar.'
       : '');
+    return valida;
   }
 
-  alternarCamara(): void {
-    if (this.camara() === 'apagada') void this.activarCamara();
-    else this.apagarCamara();
+  private iniciarLecturaAutomatica(): void {
+    if (this.camara() !== 'conectada' || this.registrando()) return;
+    this.lecturaAutomatica = true;
+    this.programarLectura(0);
+  }
+
+  private programarLectura(demora: number): void {
+    clearTimeout(this.siguienteLectura);
+    if (!this.lecturaAutomatica) return;
+    this.siguienteLectura = setTimeout(() => {
+      this.siguienteLectura = undefined;
+      void this.capturar();
+    }, demora);
+  }
+
+  private detenerLecturaAutomatica(): void {
+    this.lecturaAutomatica = false;
+    clearTimeout(this.siguienteLectura);
+    this.siguienteLectura = undefined;
   }
 
   async capturar(): Promise<void> {
     if (this.camara() !== 'conectada' || this.capturando() || this.registrando()) return;
     const video = this.video().nativeElement;
     if (!video.videoWidth || !video.videoHeight) {
-      this.errorCamara.set('Espera a que aparezca el video antes de capturar.');
+      this.programarLectura(250);
       return;
     }
-    this.reiniciarResultado();
-    this.diagnosticoOCR.set([]);
-    this.requiereDigitacion.set(true);
     const revision = this.revisionCamara;
     const revisionPlaca = this.revisionPlaca;
     const capturaVigente = () => revision === this.revisionCamara && revisionPlaca === this.revisionPlaca;
-    this.capturando.set(true);
-    this.errorCamara.set('');
-    let worker: Worker | undefined;
-    let asignado = false;
-    let capturaPreparada = false;
+    let reintentar = false;
+    let etapa: 'captura' | 'inicio' | 'lectura' = 'captura';
     try {
+      const recuadro = muestraRecuadro(video);
+      if (this.ultimaPlacaRegistrada && this.ultimoRecuadro
+        && !cambioRecuadro(this.ultimoRecuadro, recuadro)) {
+        reintentar = true;
+        return;
+      }
+      this.diagnosticoOCR.set([]);
+      this.requiereDigitacion.set(true);
+      this.capturando.set(true);
+      this.errorCamara.set('');
       const variantes = prepararVariantes(video);
-      capturaPreparada = true;
+      etapa = 'inicio';
       const { createWorker, PSM } = await import('tesseract.js');
       if (!capturaVigente()) return;
-      let rechazarOCR!: (error: unknown) => void;
-      const falloOCR = new Promise<never>((_, reject) => { rechazarOCR = reject; });
-      const espera = setTimeout(() => rechazarOCR(new Error('Tiempo de OCR agotado')), 45_000);
-      const recursos = new URL('ocr/', document.baseURI);
-      const inicio = createWorker('eng', undefined, {
-        workerPath: new URL('worker.min.js', recursos).href,
-        corePath: recursos.href,
-        langPath: recursos.href,
-        errorHandler: rechazarOCR,
-      });
+      const falloOCR = new Promise<never>((_, reject) => { this.rechazarOCR = reject; });
+      const espera = setTimeout(() => this.rechazarOCR?.(new Error('Tiempo de OCR agotado')), 45_000);
       try {
-        worker = await Promise.race([inicio, falloOCR]);
+        if (!this.ocr) {
+          const recursos = new URL('ocr/', document.baseURI);
+          const inicio = createWorker('eng', undefined, {
+            workerPath: new URL('worker.min.js', recursos).href,
+            workerBlobURL: false,
+            corePath: recursos.href,
+            langPath: recursos.href,
+            errorHandler: error => this.rechazarOCR?.(error),
+          });
+          try {
+            this.ocr = await Promise.race([inicio, falloOCR]);
+          } catch (error) {
+            void inicio.then(motor => motor.terminate()).catch(() => undefined);
+            throw error;
+          }
+          await Promise.race([this.ocr.setParameters({
+            tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+            tessedit_pageseg_mode: PSM.SINGLE_LINE,
+          }), falloOCR]);
+        }
         if (!capturaVigente()) return;
-        this.ocr = worker;
-        asignado = true;
-        await Promise.race([worker.setParameters({
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-          tessedit_pageseg_mode: PSM.SINGLE_LINE,
-        }), falloOCR]);
+        const motor = this.ocr;
+        etapa = 'lectura';
         const lecturas: LecturaOCR[] = [];
         for (const { variante, imagen } of variantes) {
-          const { data } = await Promise.race([worker.recognize(imagen), falloOCR]);
+          const lectura = async () => {
+            const archivo = await new Promise<Blob>((resolve, reject) => {
+              imagen.toBlob(blob => {
+                if (blob) resolve(blob);
+                else reject(new Error('La cámara no produjo una imagen válida.'));
+              }, 'image/png');
+            });
+            const bytes = new Uint8Array(await archivo.arrayBuffer());
+            if (!capturaVigente()) return undefined;
+            return motor.recognize(bytes);
+          };
+          const resultado = await Promise.race([lectura(), falloOCR]);
           if (!capturaVigente()) return;
+          if (!resultado) return;
+          const { data } = resultado;
           lecturas.push({ variante, texto: data.text, confianza: data.confidence });
           this.diagnosticoOCR.set([...lecturas]);
         }
-        this.aplicarLecturaOCR(lecturas);
+        const detectada = this.aplicarLecturaOCR(lecturas);
+        this.ultimoRecuadro = recuadro;
+        if (this.placa() && !this.requiereDigitacion()) {
+          this.barreraAbierta.set(false);
+          this.mensaje.set('');
+        }
+        reintentar = !detectada;
       } finally {
         clearTimeout(espera);
-        if (!worker) void inicio.then(tardio => tardio.terminate()).catch(() => undefined);
+        this.rechazarOCR = undefined;
       }
-    } catch {
-      if (capturaVigente()) this.errorCamara.set(capturaPreparada
-        ? 'Falló el motor OCR. Puedes digitar la placa.'
-        : 'No se pudo preparar la captura de la cámara. Puedes digitar la placa.');
+    } catch (error) {
+      if (!capturaVigente()) return;
+      this.detenerLecturaAutomatica();
+      this.cerrarMotor();
+      console.warn(`Error de OCR en la etapa de ${etapa}.`, error);
+      const mensaje = {
+        captura: 'No se pudo preparar la captura de la cámara.',
+        inicio: 'No se pudo iniciar el motor OCR.',
+        lectura: 'No se pudo procesar la imagen de la placa.',
+      }[etapa];
+      this.errorCamara.set(`${mensaje} Puedes digitar la placa.`);
     } finally {
-      if (worker && (!asignado || this.ocr === worker)) {
-        if (this.ocr === worker) this.ocr = undefined;
-        await worker.terminate().catch(() => undefined);
+      if (!this.destruccion.destroyed) {
+        this.capturando.set(false);
+        if (reintentar || !capturaVigente()) this.programarLectura(700);
       }
-      if (!this.destruccion.destroyed) this.capturando.set(false);
     }
   }
 
@@ -270,7 +345,10 @@ export class ControlIngresoComponent implements OnInit {
       const video = this.video().nativeElement;
       video.srcObject = flujo;
       await video.play();
-      if (revision === this.revisionCamara) this.camara.set('conectada');
+      if (revision === this.revisionCamara) {
+        this.camara.set('conectada');
+        this.iniciarLecturaAutomatica();
+      }
     } catch (error) {
       if (revision !== this.revisionCamara) return;
       this.apagarCamara();
@@ -282,10 +360,19 @@ export class ControlIngresoComponent implements OnInit {
 
   private apagarCamara(): void {
     this.revisionCamara++;
+    this.ultimoRecuadro = undefined;
+    this.detenerLecturaAutomatica();
+    this.rechazarOCR?.(new Error('La cámara se cerró.'));
+    this.cerrarMotor();
     this.flujo?.getTracks().forEach(pista => pista.stop());
     this.flujo = undefined;
     this.camara.set('apagada');
     if (!this.destruccion.destroyed) this.video().nativeElement.srcObject = null;
+  }
+
+  private cerrarMotor(): void {
+    void this.ocr?.terminate().catch(() => undefined);
+    this.ocr = undefined;
   }
 
   private elegirCarrilUnico(): void {

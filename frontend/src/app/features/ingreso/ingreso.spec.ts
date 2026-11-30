@@ -1,12 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { API_BASE_URL } from '../../core/api.config';
 import { ControlIngresoComponent } from './ingreso';
 
 describe('Control de acceso', () => {
   let http: HttpTestingController;
   let pantalla: ControlIngresoComponent;
+  let fixture: ComponentFixture<ControlIngresoComponent>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -14,7 +16,11 @@ describe('Control de acceso', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
-    const fixture = TestBed.createComponent(ControlIngresoComponent);
+    crearPantalla();
+  });
+
+  function crearPantalla() {
+    fixture = TestBed.createComponent(ControlIngresoComponent);
     pantalla = fixture.componentInstance;
     fixture.detectChanges();
     http.expectOne(`${API_BASE_URL}/panel/resumen`).flush({ sede_id: 'sede', sede_nombre: 'UAM' });
@@ -24,11 +30,64 @@ describe('Control de acceso', () => {
     ]);
     http.expectOne(`${API_BASE_URL}/cupos/sede/sede`).flush([{ tipo_vehiculo: 'CARRO', disponibles: 3 }]);
     expect(pantalla.sedes()).toEqual([{ id: 'sede', nombre: 'UAM' }]);
-  });
+  }
 
   afterEach(() => http.verify());
 
   const urlEvidencia = `${API_BASE_URL}/lecturas-lpr/manual`;
+
+  it('inicia la lectura al conectar la cámara y respeta la digitación manual', async () => {
+    vi.useFakeTimers();
+    const mediosOriginales = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    const detenerPista = vi.fn();
+    const pista = { stop: detenerPista, addEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [pista],
+          getVideoTracks: () => [pista],
+        }),
+      },
+    });
+    fixture.destroy();
+    const reproducir = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const capturar = vi.spyOn(ControlIngresoComponent.prototype, 'capturar').mockResolvedValue();
+    try {
+      crearPantalla();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pantalla.camara()).toBe('conectada');
+      expect(capturar).toHaveBeenCalledTimes(1);
+      http.expectNone(`${API_BASE_URL}/accesos/ingreso`);
+
+      pantalla.editarPlaca('');
+      pantalla.editarPlaca('DEF456');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(capturar).toHaveBeenCalledTimes(1);
+      expect(pantalla.placa()).toBe('DEF456');
+
+      pantalla.registrar();
+      confirmarIngreso();
+      confirmarEvidencia('DEF456');
+      expect(pantalla.placa()).toBe('');
+      expect(pantalla.aplicarLecturaOCR([
+        { variante: 'original', texto: 'DEF456', confianza: 95 },
+      ])).toBe(false);
+      expect(pantalla.placa()).toBe('');
+      expect(pantalla.aplicarLecturaOCR([
+        { variante: 'original', texto: 'ABC123', confianza: 95 },
+      ])).toBe(true);
+      expect(pantalla.placa()).toBe('ABC123');
+      fixture.destroy();
+      expect(detenerPista).toHaveBeenCalledOnce();
+    } finally {
+      capturar.mockRestore();
+      reproducir.mockRestore();
+      vi.useRealTimers();
+      if (mediosOriginales) Object.defineProperty(navigator, 'mediaDevices', mediosOriginales);
+      else Reflect.deleteProperty(navigator, 'mediaDevices');
+    }
+  });
 
   function confirmarIngreso() {
     const registro = http.expectOne({ method: 'POST', url: `${API_BASE_URL}/accesos/ingreso` });
