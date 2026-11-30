@@ -1,6 +1,7 @@
 
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
 
@@ -41,7 +42,10 @@ export class CajaComponent {
   private claveIdempotenciaEfectivo = '';
   private claveIdempotenciaMercadoPago = '';
 
-  constructor(private cajaService: CajaService) {}
+  constructor(
+    private readonly cajaService: CajaService,
+    private readonly cambios: ChangeDetectorRef,
+  ) {}
 
   get totalCobro(): number {
     return this.liquidacion
@@ -89,11 +93,14 @@ export class CajaComponent {
   }
 
   consultarCobro(): void {
+    if (this.consultando || this.procesandoPago || this.verificandoPago) return;
+
     const placaNormalizada = this.placa.trim().toUpperCase();
 
-if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
+    if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {
+      this.limpiarMensajes();
       this.mensajeError =
-        'Ingresa una placa válida de 5 o 10 caracteres.';
+        'Ingresa una placa válida de entre 5 y 10 caracteres.';
       return;
     }
 
@@ -110,6 +117,7 @@ if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
       .pipe(
         finalize(() => {
           this.consultando = false;
+          this.cambios.markForCheck();
         })
       )
       .subscribe({
@@ -117,9 +125,7 @@ if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
           this.procesarLiquidacionConsultada(respuesta);
         },
         error: (error) => {
-          this.mensajeError =
-            error.error?.detail ||
-            'No fue posible consultar la liquidación. Verifica la placa e intenta nuevamente.';
+          this.mensajeError = this.detalleConsulta(error);
         }
       });
   }
@@ -144,6 +150,7 @@ if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
       .pipe(
         finalize(() => {
           this.procesandoPago = false;
+          this.cambios.markForCheck();
         })
       )
       .subscribe({
@@ -191,6 +198,7 @@ if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
       .pipe(
         finalize(() => {
           this.procesandoPago = false;
+          this.cambios.markForCheck();
         })
       )
       .subscribe({
@@ -209,9 +217,9 @@ if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
           window.location.assign(respuesta.checkout_url);
         },
         error: (error) => {
-          this.mensajeError =
-            error.error?.detail ||
-            'No fue posible crear la orden de Mercado Pago. Intenta nuevamente.';
+          this.mensajeError = error.status === 502
+            ? 'Mercado Pago no está disponible en este momento. Puedes registrar el pago en efectivo.'
+            : error.error?.detail || 'No fue posible crear la orden de Mercado Pago. Intenta nuevamente.';
         }
       });
   }
@@ -228,6 +236,7 @@ if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
       .pipe(
         finalize(() => {
           this.verificandoPago = false;
+          this.cambios.markForCheck();
         })
       )
       .subscribe({
@@ -313,5 +322,16 @@ if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
   private limpiarMensajes(): void {
     this.mensajeError = '';
     this.mensajeExito = '';
+  }
+
+  private detalleConsulta(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) return 'La API no respondió. Comprueba la conexión y vuelve a consultar.';
+      if (error.status === 401) return 'La sesión expiró. Vuelve a iniciar sesión.';
+      if (error.status === 403) return 'Tu cuenta no tiene permiso para consultar liquidaciones.';
+      const detalle = error.error?.detail;
+      if (typeof detalle === 'string' && detalle.trim()) return detalle;
+    }
+    return 'No fue posible consultar la liquidación. Verifica la placa e intenta nuevamente.';
   }
 }

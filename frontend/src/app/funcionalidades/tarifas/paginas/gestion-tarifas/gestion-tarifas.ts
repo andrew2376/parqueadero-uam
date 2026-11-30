@@ -9,6 +9,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
+import { PanelService } from '../../../../core/services/panel.service';
 import { TarifaService } from '../../servicios/tarifa.service';
 
 import {
@@ -27,9 +28,11 @@ import {
 export class GestionTarifas implements OnInit {
 
   private readonly tarifaService = inject(TarifaService);
+  private readonly panelService = inject(PanelService);
   private readonly cdr = inject(ChangeDetectorRef);
 
-  readonly sedeId = '03793b27-4b34-42ea-9bb0-28f8bc5b330d';
+  sedeId = '';
+  sedeNombre = '';
 
   tarifas: Tarifa[] = [];
   versiones: Tarifa[] = [];
@@ -60,7 +63,18 @@ export class GestionTarifas implements OnInit {
   // Inicialización del componente
 
   ngOnInit(): void {
-    this.listarTarifas();
+    this.panelService.obtenerResumen().subscribe({
+      next: sede => {
+        this.sedeId = sede.sede_id;
+        this.sedeNombre = sede.sede_nombre;
+        this.listarTarifas();
+      },
+      error: () => {
+        this.cargando = false;
+        this.error = 'No fue posible identificar la sede del parqueadero.';
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   // Información calculada para la interfaz
@@ -105,6 +119,7 @@ export class GestionTarifas implements OnInit {
   }
 
   abrirFormulario(): void {
+    if (!this.sedeId) return;
     this.formulario = this.nuevoFormulario();
     this.vigenciaDesdeLocal = '';
     this.errorFormulario = '';

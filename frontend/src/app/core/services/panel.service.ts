@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { API_BASE_URL } from '../api.config';
 import { Observable } from 'rxjs';
 
 export interface ActividadReciente {
@@ -38,7 +39,7 @@ type int_number = number;
   providedIn: 'root'
 })
 export class PanelService {
-  private readonly apiUrl = 'http://localhost:8001/api/v1/panel';
+  private readonly apiUrl = `${API_BASE_URL}/panel`;
 
   constructor(private http: HttpClient) {}
 

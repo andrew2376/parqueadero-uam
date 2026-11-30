@@ -8,7 +8,6 @@
         Consulta liquidaciones y registra pagos en efectivo o Mercado Pago.
       </p>
     </div>
-    <div class="header-icon">💳</div>
   </header>
 
   <div class="caja-grid">
@@ -22,7 +21,6 @@
             Ingresa la placa para consultar su liquidación.
           </p>
         </div>
-        <span class="section-icon">🚘</span>
       </div>
 
       <form (ngSubmit)="consultarCobro()" class="consulta-form">
@@ -45,7 +43,7 @@
           class="btn-primary"
           [disabled]="consultando || procesandoPago"
         >
-          {{ consultando ? 'Consultando...' : '🔍 Consultar liquidación' }}
+          {{ consultando ? 'Consultando...' : ' Consultar liquidación' }}
         </button>
       </form>
 
@@ -64,7 +62,6 @@
             Información calculada por el sistema.
           </p>
         </div>
-        <span class="section-icon">📄</span>
       </div>
 
       @if (liquidacion) {
@@ -123,7 +120,7 @@
 
           @if (liquidacion.pagado) {
             <div class="paid-notice">
-              <strong>✓ Esta liquidación ya fue pagada.</strong>
+              <strong>Esta liquidación ya fue pagada.</strong>
               @if (liquidacion.fecha_hora_pago) {
                 <span>
                   Fecha de pago:
@@ -135,7 +132,7 @@
 
           @if (liquidacion.sin_cargo) {
             <div class="paid-notice">
-              <strong>✓ Esta estancia no genera ningún cobro.</strong>
+              <strong>Esta estancia no genera ningún cobro.</strong>
               <span>No se requiere registrar un pago.</span>
             </div>
           }
@@ -143,7 +140,6 @@
         </div>
       } @else {
         <div class="empty-state">
-          <span class="empty-icon">🧾</span>
           <strong>Sin liquidación consultada</strong>
           <p>Busca un vehículo para visualizar su información.</p>
         </div>
@@ -159,7 +155,6 @@
             Selecciona cómo deseas registrar el pago.
           </p>
         </div>
-        <span class="section-icon">💰</span>
       </div>
 
       @if (liquidacion?.requiere_pago && !liquidacion?.pagado) {
@@ -178,34 +173,26 @@
             <button
               type="button"
               class="medio-pago-opcion"
-              [class.seleccionado]="medioPagoSeleccionado === 'EFECTIVO'"
+              [attr.aria-pressed]="medioPagoSeleccionado === 'EFECTIVO'"
               [disabled]="procesandoPago"
               (click)="seleccionarMedioPago('EFECTIVO')"
             >
-              <span class="medio-icono">💵</span>
               <span class="medio-texto">
                 <strong>Efectivo</strong>
                 <small>Pago presencial en caja</small>
-              </span>
-              <span class="medio-check">
-                {{ medioPagoSeleccionado === 'EFECTIVO' ? '✓' : '' }}
               </span>
             </button>
 
             <button
               type="button"
-              class="medio-pago-opcion mercado-pago-opcion"
-              [class.seleccionado]="medioPagoSeleccionado === 'MERCADO_PAGO'"
+              class="medio-pago-opcion"
+              [attr.aria-pressed]="medioPagoSeleccionado === 'MERCADO_PAGO'"
               [disabled]="procesandoPago"
               (click)="seleccionarMedioPago('MERCADO_PAGO')"
             >
-              <span class="medio-icono">💳</span>
               <span class="medio-texto">
                 <strong>Mercado Pago</strong>
                 <small>Pago electrónico en línea</small>
-              </span>
-              <span class="medio-check">
-                {{ medioPagoSeleccionado === 'MERCADO_PAGO' ? '✓' : '' }}
               </span>
             </button>
 
@@ -267,7 +254,6 @@
 
             <div class="mercado-pago-form">
               <div class="mercado-pago-banner">
-                <span class="mercado-pago-logo">💳</span>
                 <div>
                   <strong>Continúa con Mercado Pago</strong>
                   <p>
@@ -294,7 +280,7 @@
 
               <button
                 type="button"
-                class="btn-mercado-pago"
+                class="btn-primary"
                 [disabled]="!puedeCrearOrdenMercadoPago"
                 (click)="crearOrdenMercadoPago()"
               >
@@ -316,7 +302,6 @@
       } @else if (liquidacion?.pagado) {
 
         <div class="empty-state success-state">
-          <span class="empty-icon">✅</span>
           <strong>Pago completado</strong>
           <p>Esta liquidación no requiere otro pago.</p>
         </div>
@@ -324,7 +309,6 @@
       } @else if (liquidacion?.sin_cargo) {
 
         <div class="empty-state success-state">
-          <span class="empty-icon">✓</span>
           <strong>Estancia sin cargo</strong>
           <p>No se debe registrar ningún pago.</p>
         </div>
@@ -332,7 +316,6 @@
       } @else {
 
         <div class="empty-state">
-          <span class="empty-icon">💳</span>
           <strong>Esperando consulta</strong>
           <p>Primero consulta un vehículo para recibir su pago.</p>
         </div>
@@ -362,21 +345,20 @@
 
   @if (mensajeError) {
     <div class="message-box error-message" role="alert">
-      <strong>⚠️ Atención</strong>
+      <strong>Atención</strong>
       <span>{{ mensajeError }}</span>
     </div>
   }
 
   @if (mensajeExito) {
     <div class="message-box success-message" role="status">
-      <strong>✓ {{ mensajeExito }}</strong>
+      <strong>{{ mensajeExito }}</strong>
     </div>
   }
 
   @if (pagoRegistrado) {
     <section class="card receipt-card">
       <div class="receipt-header">
-        <span class="receipt-icon">✓</span>
         <div>
           <h2>Comprobante de pago</h2>
           <p>Pago registrado correctamente en el sistema.</p>
