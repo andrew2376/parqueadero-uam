@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, time
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -64,9 +64,10 @@ class RepositorioFalso:
         return self.liquidacion_guardada
 
 
-def preparar_caso(monkeypatch, liquidacion_existente=None):
+def preparar_caso(monkeypatch, liquidacion_existente=None, pase=None):
     estancia = SimpleNamespace(
         id=ESTANCIA_ID,
+        placa="ABC123",
         sede_id=SEDE_ID,
         tipo_vehiculo="CARRO",
         fecha_hora_entrada=FECHA_ENTRADA,
@@ -77,10 +78,16 @@ def preparar_caso(monkeypatch, liquidacion_existente=None):
     sede = SimpleNamespace(
         id=SEDE_ID,
         zona_horaria=ZONA,
+        inicio_dia_operativo=time(6),
     )
 
     sesion = Mock()
     sesion.get.return_value = sede
+    monkeypatch.setattr(
+        modulo.ValidarReingreso,
+        "buscar_liquidacion_pagada",
+        Mock(return_value=pase),
+    )
 
     repositorio = RepositorioFalso(
         estancia,
@@ -124,6 +131,16 @@ def preparar_caso(monkeypatch, liquidacion_existente=None):
     )
 
     return caso_uso, sesion, repositorio, calculador, resultado
+
+
+def test_reingreso_con_pase_pagado_no_crea_otra_liquidacion(monkeypatch):
+    pase = SimpleNamespace(id=uuid4(), estado="PAGADA")
+    caso, sesion, repositorio, calculador, _ = preparar_caso(monkeypatch, pase=pase)
+
+    assert caso.ejecutar(ESTANCIA_ID) is pase
+    assert repositorio.liquidacion_guardada is None
+    calculador.ejecutar.assert_not_called()
+    sesion.commit.assert_called_once()
 
 
 def test_reutilizar_liquidacion_existente(monkeypatch):

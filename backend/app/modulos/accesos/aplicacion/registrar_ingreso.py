@@ -78,32 +78,7 @@ class RegistrarIngresoVehiculo:
                     tipo_vehiculo=tipo_vehiculo,
                 )
 
-            # 3. Validar anti-passback del repositorio de accesos.
-            activo = self.repositorio.buscar_ingreso_activo_por_placa(
-                placa=placa,
-                sede_id=sede_id,
-            )
-
-            if activo is not None:
-                return ResultadoIngreso(
-                    autorizado=False,
-                    decision_barrera=DecisionBarrera.MANTENER_CERRADA,
-                    mensaje=(
-                        f"Anti-passback: El vehículo con placa {placa} "
-                        "ya registra un ingreso activo en esta sede."
-                    ),
-                    placa=placa,
-                    tipo_vehiculo=tipo_vehiculo,
-                )
-
-            # 4. Validar reingreso autorizado.
-            reingreso_info = self.validador_reingreso.ejecutar(
-                placa=placa,
-                sede_id=sede_id,
-            )
-            es_reingreso = reingreso_info.get("autorizado", False)
-
-            # 5. Bloquear la fila de la sede.
+            # Bloquear la fila de la sede.
             # El bloqueo permanece hasta el commit o rollback.
             sede_bloqueada = (
                 self.sesion.query(SedeModelo)
@@ -123,7 +98,7 @@ class RegistrarIngresoVehiculo:
                     tipo_vehiculo=tipo_vehiculo,
                 )
 
-            # 6. Comprobar anti-passback contra las estancias reales.
+            # La estancia persistida se cierra al registrar la salida.
             estancia_activa = (
                 self.sesion.query(EstanciaModelo)
                 .filter(
@@ -149,7 +124,10 @@ class RegistrarIngresoVehiculo:
                     tipo_vehiculo=tipo_vehiculo,
                 )
 
-            # 7. Consultar capacidad y ocupación real.
+            reingreso_info = self.validador_reingreso.ejecutar(placa=placa, sede_id=sede_id)
+            es_reingreso = reingreso_info["autorizado"]
+
+            # Consultar capacidad y ocupación real.
             cupos_maximos = (
                 sede_bloqueada.cupos_carro
                 if tipo_vehiculo == TipoVehiculo.CARRO

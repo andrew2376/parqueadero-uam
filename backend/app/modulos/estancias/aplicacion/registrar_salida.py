@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from app.modulos.accesos.aplicacion.validar_reingreso import ValidarReingreso
 from app.modulos.cobros.infraestructura.cobro_modelo import CobroModelo
 from app.modulos.estancias.dominio.estancia_repositorio import EstanciaRepositorio
 from app.modulos.liquidaciones.infraestructura.liquidacion_modelo import (
@@ -159,16 +160,21 @@ class RegistrarSalida:
             )
 
             if pago is None:
-                return {
-                    "autorizado": False,
-                    "decision_barrera": "DENEGAR",
-                    "placa": placa_normalizada,
-                    "sede_id": sede_id,
-                    "dia_operativo": dia_operativo,
-                    "estancia_id": estancia.id,
-                    "cobro_id": cobro.id,
-                    "motivo": "El cobro del día operativo está pendiente de pago.",
-                }
+                liquidacion = ValidarReingreso(self.sesion).buscar_liquidacion_pagada(
+                    placa_normalizada, sede, dia_operativo, estancia.fecha_hora_entrada
+                )
+                if liquidacion is None:
+                    return {
+                        "autorizado": False,
+                        "decision_barrera": "DENEGAR",
+                        "placa": placa_normalizada,
+                        "sede_id": sede_id,
+                        "dia_operativo": dia_operativo,
+                        "estancia_id": estancia.id,
+                        "cobro_id": cobro.id,
+                        "motivo": "El cobro del día operativo está pendiente de pago.",
+                    }
+                liquidacion_id = liquidacion.id
 
             cobro_id = cobro.id
 
