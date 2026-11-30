@@ -1,0 +1,405 @@
+
+<div class="caja-page">
+
+  <header class="page-header">
+    <div>
+      <h1 class="header-title">Caja y pagos</h1>
+      <p class="header-subtitle">
+        Consulta liquidaciones y registra pagos en efectivo o Mercado Pago.
+      </p>
+    </div>
+  </header>
+
+  <div class="caja-grid">
+
+    <!-- CONSULTAR VEHÍCULO -->
+    <section class="card consulta-card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Consultar vehículo</h2>
+          <p class="card-subtitle">
+            Ingresa la placa para consultar su liquidación.
+          </p>
+        </div>
+      </div>
+
+      <form (ngSubmit)="consultarCobro()" class="consulta-form">
+        <div class="form-group">
+          <label for="placa">Placa del vehículo</label>
+          <input
+            id="placa"
+            name="placa"
+            type="text"
+            [(ngModel)]="placa"
+            placeholder="Ejemplo: ABC123"
+            maxlength="10"
+            autocomplete="off"
+            [disabled]="consultando || procesandoPago"
+          />
+        </div>
+
+        <button
+          type="submit"
+          class="btn-primary"
+          [disabled]="consultando || procesandoPago"
+        >
+          {{ consultando ? 'Consultando...' : ' Consultar liquidación' }}
+        </button>
+      </form>
+
+      <p class="help-text">
+        El sistema consulta la estancia activa y conserva el valor de la
+        primera liquidación generada.
+      </p>
+    </section>
+
+    <!-- DETALLE DE LIQUIDACIÓN -->
+    <section class="card detalle-card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Detalle de la liquidación</h2>
+          <p class="card-subtitle">
+            Información calculada por el sistema.
+          </p>
+        </div>
+      </div>
+
+      @if (liquidacion) {
+        <div class="detalle-contenido">
+
+          <div class="placa-destacada">
+            <span class="placa-label">PLACA DEL VEHÍCULO</span>
+            <strong>{{ liquidacion.placa }}</strong>
+          </div>
+
+          <div class="dato-row">
+            <span>Sede</span>
+            <strong>{{ liquidacion.sede_nombre }}</strong>
+          </div>
+
+          <div class="dato-row">
+            <span>Fecha de entrada</span>
+            <strong>{{ formatearFecha(liquidacion.fecha_hora_entrada) }}</strong>
+          </div>
+
+          <div class="dato-row">
+            <span>Fecha de corte</span>
+            <strong>{{ formatearFecha(liquidacion.fecha_hora_corte) }}</strong>
+          </div>
+
+          <div class="dato-row">
+            <span>Vehículo</span>
+            <strong>
+              {{ liquidacion.vehiculo_dentro
+                ? 'Dentro del parqueadero'
+                : 'Fuera del parqueadero' }}
+            </strong>
+          </div>
+
+          <div class="dato-row">
+            <span>Estado</span>
+
+            @if (liquidacion.pagado) {
+              <span class="status-badge paid">Pagado</span>
+            } @else if (liquidacion.sin_cargo) {
+              <span class="status-badge paid">Sin cargo</span>
+            } @else {
+              <span class="status-badge pending">Pendiente</span>
+            }
+          </div>
+
+          <div class="dato-row">
+            <span>Identificador de liquidación</span>
+            <strong>{{ liquidacion.liquidacion_id }}</strong>
+          </div>
+
+          <div class="total-box">
+            <span>Total a pagar</span>
+            <strong>{{ formatearMoneda(liquidacion.valor_total) }}</strong>
+          </div>
+
+          @if (liquidacion.pagado) {
+            <div class="paid-notice">
+              <strong>Esta liquidación ya fue pagada.</strong>
+              @if (liquidacion.fecha_hora_pago) {
+                <span>
+                  Fecha de pago:
+                  {{ formatearFecha(liquidacion.fecha_hora_pago) }}
+                </span>
+              }
+            </div>
+          }
+
+          @if (liquidacion.sin_cargo) {
+            <div class="paid-notice">
+              <strong>Esta estancia no genera ningún cobro.</strong>
+              <span>No se requiere registrar un pago.</span>
+            </div>
+          }
+
+        </div>
+      } @else {
+        <div class="empty-state">
+          <strong>Sin liquidación consultada</strong>
+          <p>Busca un vehículo para visualizar su información.</p>
+        </div>
+      }
+    </section>
+
+    <!-- MEDIOS DE PAGO -->
+    <section class="card pago-card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Medios de pago</h2>
+          <p class="card-subtitle">
+            Selecciona cómo deseas registrar el pago.
+          </p>
+        </div>
+      </div>
+
+      @if (liquidacion?.requiere_pago && !liquidacion?.pagado) {
+
+        <div class="pago-contenido">
+
+          <div class="total-pago">
+            <span>Total de la liquidación</span>
+            <strong>
+              {{ formatearMoneda(liquidacion!.valor_total) }}
+            </strong>
+          </div>
+
+          <div class="medios-pago">
+
+            <button
+              type="button"
+              class="medio-pago-opcion"
+              [attr.aria-pressed]="medioPagoSeleccionado === 'EFECTIVO'"
+              [disabled]="procesandoPago"
+              (click)="seleccionarMedioPago('EFECTIVO')"
+            >
+              <span class="medio-texto">
+                <strong>Efectivo</strong>
+                <small>Pago presencial en caja</small>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="medio-pago-opcion"
+              [attr.aria-pressed]="medioPagoSeleccionado === 'MERCADO_PAGO'"
+              [disabled]="procesandoPago"
+              (click)="seleccionarMedioPago('MERCADO_PAGO')"
+            >
+              <span class="medio-texto">
+                <strong>Mercado Pago</strong>
+                <small>Pago electrónico en línea</small>
+              </span>
+            </button>
+
+          </div>
+
+          @if (medioPagoSeleccionado === 'EFECTIVO') {
+
+            <div class="form-group">
+              <label for="efectivo">Efectivo recibido (COP)</label>
+              <input
+                id="efectivo"
+                name="efectivo"
+                type="number"
+                min="0"
+                step="100"
+                [(ngModel)]="efectivoRecibido"
+                placeholder="Ejemplo: 20000"
+                [disabled]="procesandoPago"
+              />
+            </div>
+
+            @if (efectivoRecibido !== null && efectivoRecibido > 0) {
+              <div
+                class="cambio-box"
+                [class.insuficiente]="efectivoInsuficiente"
+              >
+                <span>
+                  {{ efectivoInsuficiente
+                    ? 'Dinero insuficiente'
+                    : 'Cambio a devolver' }}
+                </span>
+
+                <strong>
+                  {{ efectivoInsuficiente
+                    ? formatearMoneda(0)
+                    : formatearMoneda(cambio) }}
+                </strong>
+
+                @if (efectivoInsuficiente) {
+                  <small>El efectivo recibido no cubre el total.</small>
+                }
+              </div>
+            }
+
+            <button
+              type="button"
+              class="btn-primary btn-pay"
+              [disabled]="!puedeConfirmarPago"
+              (click)="confirmarPago()"
+            >
+              {{ procesandoPago ? 'Registrando pago...' : 'Confirmar pago en efectivo' }}
+            </button>
+
+            <p class="help-text text-center">
+              Se registrará el valor exacto de la liquidación congelada.
+            </p>
+
+          } @else {
+
+            <div class="mercado-pago-form">
+              <div class="mercado-pago-banner">
+                <div>
+                  <strong>Continúa con Mercado Pago</strong>
+                  <p>
+                    Generaremos una orden para que completes el pago
+                    de forma segura.
+                  </p>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="correoMercadoPago">
+                  Correo electrónico
+                </label>
+                <input
+                  id="correoMercadoPago"
+                  name="correoMercadoPago"
+                  type="email"
+                  [(ngModel)]="correoMercadoPago"
+                  placeholder="correo@ejemplo.com"
+                  autocomplete="email"
+                  [disabled]="procesandoPago"
+                />
+              </div>
+
+              <button
+                type="button"
+                class="btn-primary"
+                [disabled]="!puedeCrearOrdenMercadoPago"
+                (click)="crearOrdenMercadoPago()"
+              >
+                {{ procesandoPago
+                  ? 'Creando orden...'
+                  : 'Continuar con Mercado Pago' }}
+              </button>
+
+              <p class="help-text text-center">
+                Serás redirigido al checkout de Mercado Pago para completar
+                la transacción.
+              </p>
+            </div>
+
+          }
+
+        </div>
+
+      } @else if (liquidacion?.pagado) {
+
+        <div class="empty-state success-state">
+          <strong>Pago completado</strong>
+          <p>Esta liquidación no requiere otro pago.</p>
+        </div>
+
+      } @else if (liquidacion?.sin_cargo) {
+
+        <div class="empty-state success-state">
+          <strong>Estancia sin cargo</strong>
+          <p>No se debe registrar ningún pago.</p>
+        </div>
+
+      } @else {
+
+        <div class="empty-state">
+          <strong>Esperando consulta</strong>
+          <p>Primero consulta un vehículo para recibir su pago.</p>
+        </div>
+
+      }
+
+      @if (ordenMercadoPago && liquidacion && !liquidacion.pagado) {
+        <div class="verificar-pago">
+          <strong>¿Ya completaste el pago?</strong>
+          <p>
+            Puedes consultar nuevamente el estado de la liquidación.
+          </p>
+          <button
+            type="button"
+            class="btn-secondary"
+            [disabled]="verificandoPago"
+            (click)="verificarEstadoPago()"
+          >
+            {{ verificandoPago ? 'Verificando...' : 'Verificar pago' }}
+          </button>
+        </div>
+      }
+
+    </section>
+
+  </div>
+
+  @if (mensajeError) {
+    <div class="message-box error-message" role="alert">
+      <strong>Atención</strong>
+      <span>{{ mensajeError }}</span>
+    </div>
+  }
+
+  @if (mensajeExito) {
+    <div class="message-box success-message" role="status">
+      <strong>{{ mensajeExito }}</strong>
+    </div>
+  }
+
+  @if (pagoRegistrado) {
+    <section class="card receipt-card">
+      <div class="receipt-header">
+        <div>
+          <h2>Comprobante de pago</h2>
+          <p>Pago registrado correctamente en el sistema.</p>
+        </div>
+      </div>
+
+      <div class="receipt-details">
+        <div class="dato-row">
+          <span>Identificador del pago</span>
+          <strong>{{ pagoRegistrado.id }}</strong>
+        </div>
+
+        <div class="dato-row">
+          <span>Placa</span>
+          <strong>{{ liquidacion?.placa }}</strong>
+        </div>
+
+        <div class="dato-row">
+          <span>Medio de pago</span>
+          <strong>{{ pagoRegistrado.medio_pago }}</strong>
+        </div>
+
+        <div class="dato-row">
+          <span>Valor registrado</span>
+          <strong>{{ formatearMoneda(pagoRegistrado.valor) }}</strong>
+        </div>
+
+        <div class="dato-row">
+          <span>Fecha y hora</span>
+          <strong>{{ formatearFecha(pagoRegistrado.fecha_hora_pago) }}</strong>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="btn-secondary"
+        (click)="nuevaConsulta()"
+      >
+        Nueva consulta
+      </button>
+    </section>
+  }
+
+</div>

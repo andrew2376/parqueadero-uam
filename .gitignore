@@ -26,3 +26,4 @@ coverage/
 
 # Logs
 *.log
+/respaldo_parqueadero_antes_migraciones.sql

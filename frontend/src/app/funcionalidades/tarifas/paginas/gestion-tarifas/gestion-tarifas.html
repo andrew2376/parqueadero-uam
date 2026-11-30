@@ -4,10 +4,12 @@
   <header class="encabezado">
     <div>
       <h1>Administración de tarifas</h1>
-      <p>Gestiona las tarifas del parqueadero por tipo de vehículo y sus versiones.</p>
+      @if (sedeNombre) {
+        <p>Sede: {{ sedeNombre }}</p>
+      }
     </div>
 
-    <button class="btn-primary" (click)="abrirFormulario()">
+    <button class="btn-primary" [disabled]="!sedeId" (click)="abrirFormulario()">
       + Nueva tarifa
     </button>
   </header>
@@ -51,7 +53,7 @@
     <div class="titulo-tabla">
       <div>
         <h2>Tarifas registradas</h2>
-        <p>Consulta las tarifas y administra sus versiones.</p>
+        <p>Para cambiar un precio, crea una nueva versión. La anterior termina cuando empieza la nueva.</p>
       </div>
 
       <div class="filtros">
@@ -423,6 +425,8 @@
             {{ errorFormulario }}
           </div>
         }
+
+        <p>Cerrar la tarifa sin una versión de reemplazo puede impedir que Caja liquide las estancias que continúen después de esa fecha.</p>
 
         <form (ngSubmit)="confirmarCierre()">
 
