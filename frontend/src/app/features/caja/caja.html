@@ -5,20 +5,21 @@
     <div>
       <h1 class="header-title">Caja y pagos</h1>
       <p class="header-subtitle">
-        Consulta liquidaciones y registra pagos en efectivo.
+        Consulta liquidaciones y registra pagos en efectivo o Mercado Pago.
       </p>
     </div>
-    <div class="header-icon">💵</div>
+    <div class="header-icon">💳</div>
   </header>
 
   <div class="caja-grid">
 
+    <!-- CONSULTAR VEHÍCULO -->
     <section class="card consulta-card">
       <div class="card-header">
         <div>
           <h2 class="card-title">Consultar vehículo</h2>
           <p class="card-subtitle">
-            Ingresa la placa para calcular o recuperar su liquidación.
+            Ingresa la placa para consultar su liquidación.
           </p>
         </div>
         <span class="section-icon">🚘</span>
@@ -33,7 +34,7 @@
             type="text"
             [(ngModel)]="placa"
             placeholder="Ejemplo: ABC123"
-            maxlength="6"
+            maxlength="10"
             autocomplete="off"
             [disabled]="consultando || procesandoPago"
           />
@@ -54,6 +55,7 @@
       </p>
     </section>
 
+    <!-- DETALLE DE LIQUIDACIÓN -->
     <section class="card detalle-card">
       <div class="card-header">
         <div>
@@ -80,16 +82,12 @@
 
           <div class="dato-row">
             <span>Fecha de entrada</span>
-            <strong>
-              {{ formatearFecha(liquidacion.fecha_hora_entrada) }}
-            </strong>
+            <strong>{{ formatearFecha(liquidacion.fecha_hora_entrada) }}</strong>
           </div>
 
           <div class="dato-row">
             <span>Fecha de corte</span>
-            <strong>
-              {{ formatearFecha(liquidacion.fecha_hora_corte) }}
-            </strong>
+            <strong>{{ formatearFecha(liquidacion.fecha_hora_corte) }}</strong>
           </div>
 
           <div class="dato-row">
@@ -152,18 +150,20 @@
       }
     </section>
 
+    <!-- MEDIOS DE PAGO -->
     <section class="card pago-card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Recibir efectivo</h2>
+          <h2 class="card-title">Medios de pago</h2>
           <p class="card-subtitle">
-            Registra el dinero recibido y confirma el pago.
+            Selecciona cómo deseas registrar el pago.
           </p>
         </div>
         <span class="section-icon">💰</span>
       </div>
 
       @if (liquidacion?.requiere_pago && !liquidacion?.pagado) {
+
         <div class="pago-contenido">
 
           <div class="total-pago">
@@ -173,79 +173,189 @@
             </strong>
           </div>
 
-          <div class="form-group">
-            <label for="efectivo">Efectivo recibido (COP)</label>
-            <input
-              id="efectivo"
-              name="efectivo"
-              type="number"
-              min="0"
-              step="100"
-              [(ngModel)]="efectivoRecibido"
-              placeholder="Ejemplo: 20000"
+          <div class="medios-pago">
+
+            <button
+              type="button"
+              class="medio-pago-opcion"
+              [class.seleccionado]="medioPagoSeleccionado === 'EFECTIVO'"
               [disabled]="procesandoPago"
-            />
+              (click)="seleccionarMedioPago('EFECTIVO')"
+            >
+              <span class="medio-icono">💵</span>
+              <span class="medio-texto">
+                <strong>Efectivo</strong>
+                <small>Pago presencial en caja</small>
+              </span>
+              <span class="medio-check">
+                {{ medioPagoSeleccionado === 'EFECTIVO' ? '✓' : '' }}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="medio-pago-opcion mercado-pago-opcion"
+              [class.seleccionado]="medioPagoSeleccionado === 'MERCADO_PAGO'"
+              [disabled]="procesandoPago"
+              (click)="seleccionarMedioPago('MERCADO_PAGO')"
+            >
+              <span class="medio-icono">💳</span>
+              <span class="medio-texto">
+                <strong>Mercado Pago</strong>
+                <small>Pago electrónico en línea</small>
+              </span>
+              <span class="medio-check">
+                {{ medioPagoSeleccionado === 'MERCADO_PAGO' ? '✓' : '' }}
+              </span>
+            </button>
+
           </div>
 
-          @if (efectivoRecibido !== null && efectivoRecibido > 0) {
-            <div
-              class="cambio-box"
-              [class.insuficiente]="efectivoInsuficiente"
-            >
-              <span>
-                {{ efectivoInsuficiente
-                  ? 'Dinero insuficiente'
-                  : 'Cambio a devolver' }}
-              </span>
+          @if (medioPagoSeleccionado === 'EFECTIVO') {
 
-              <strong>
-                {{ efectivoInsuficiente
-                  ? formatearMoneda(0)
-                  : formatearMoneda(cambio) }}
-              </strong>
-
-              @if (efectivoInsuficiente) {
-                <small>
-                  El efectivo recibido no cubre el total.
-                </small>
-              }
+            <div class="form-group">
+              <label for="efectivo">Efectivo recibido (COP)</label>
+              <input
+                id="efectivo"
+                name="efectivo"
+                type="number"
+                min="0"
+                step="100"
+                [(ngModel)]="efectivoRecibido"
+                placeholder="Ejemplo: 20000"
+                [disabled]="procesandoPago"
+              />
             </div>
+
+            @if (efectivoRecibido !== null && efectivoRecibido > 0) {
+              <div
+                class="cambio-box"
+                [class.insuficiente]="efectivoInsuficiente"
+              >
+                <span>
+                  {{ efectivoInsuficiente
+                    ? 'Dinero insuficiente'
+                    : 'Cambio a devolver' }}
+                </span>
+
+                <strong>
+                  {{ efectivoInsuficiente
+                    ? formatearMoneda(0)
+                    : formatearMoneda(cambio) }}
+                </strong>
+
+                @if (efectivoInsuficiente) {
+                  <small>El efectivo recibido no cubre el total.</small>
+                }
+              </div>
+            }
+
+            <button
+              type="button"
+              class="btn-primary btn-pay"
+              [disabled]="!puedeConfirmarPago"
+              (click)="confirmarPago()"
+            >
+              {{ procesandoPago ? 'Registrando pago...' : 'Confirmar pago en efectivo' }}
+            </button>
+
+            <p class="help-text text-center">
+              Se registrará el valor exacto de la liquidación congelada.
+            </p>
+
+          } @else {
+
+            <div class="mercado-pago-form">
+              <div class="mercado-pago-banner">
+                <span class="mercado-pago-logo">💳</span>
+                <div>
+                  <strong>Continúa con Mercado Pago</strong>
+                  <p>
+                    Generaremos una orden para que completes el pago
+                    de forma segura.
+                  </p>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="correoMercadoPago">
+                  Correo electrónico
+                </label>
+                <input
+                  id="correoMercadoPago"
+                  name="correoMercadoPago"
+                  type="email"
+                  [(ngModel)]="correoMercadoPago"
+                  placeholder="correo@ejemplo.com"
+                  autocomplete="email"
+                  [disabled]="procesandoPago"
+                />
+              </div>
+
+              <button
+                type="button"
+                class="btn-mercado-pago"
+                [disabled]="!puedeCrearOrdenMercadoPago"
+                (click)="crearOrdenMercadoPago()"
+              >
+                {{ procesandoPago
+                  ? 'Creando orden...'
+                  : 'Continuar con Mercado Pago' }}
+              </button>
+
+              <p class="help-text text-center">
+                Serás redirigido al checkout de Mercado Pago para completar
+                la transacción.
+              </p>
+            </div>
+
           }
 
-          <button
-            type="button"
-            class="btn-primary btn-pay"
-            [disabled]="!puedeConfirmarPago"
-            (click)="confirmarPago()"
-          >
-            {{ procesandoPago
-              ? 'Registrando pago...'
-              : 'Confirmar pago' }}
-          </button>
-
-          <p class="help-text text-center">
-            Se registrará el valor exacto de la liquidación congelada.
-          </p>
         </div>
+
       } @else if (liquidacion?.pagado) {
+
         <div class="empty-state success-state">
           <span class="empty-icon">✅</span>
           <strong>Pago completado</strong>
           <p>Esta liquidación no requiere otro pago.</p>
         </div>
+
       } @else if (liquidacion?.sin_cargo) {
+
         <div class="empty-state success-state">
           <span class="empty-icon">✓</span>
           <strong>Estancia sin cargo</strong>
           <p>No se debe registrar ningún pago.</p>
         </div>
+
       } @else {
+
         <div class="empty-state">
           <span class="empty-icon">💳</span>
           <strong>Esperando consulta</strong>
           <p>Primero consulta un vehículo para recibir su pago.</p>
         </div>
+
       }
+
+      @if (ordenMercadoPago && liquidacion && !liquidacion.pagado) {
+        <div class="verificar-pago">
+          <strong>¿Ya completaste el pago?</strong>
+          <p>
+            Puedes consultar nuevamente el estado de la liquidación.
+          </p>
+          <button
+            type="button"
+            class="btn-secondary"
+            [disabled]="verificandoPago"
+            (click)="verificarEstadoPago()"
+          >
+            {{ verificandoPago ? 'Verificando...' : 'Verificar pago' }}
+          </button>
+        </div>
+      }
+
     </section>
 
   </div>
@@ -291,16 +401,12 @@
 
         <div class="dato-row">
           <span>Valor registrado</span>
-          <strong>
-            {{ formatearMoneda(pagoRegistrado.valor) }}
-          </strong>
+          <strong>{{ formatearMoneda(pagoRegistrado.valor) }}</strong>
         </div>
 
         <div class="dato-row">
           <span>Fecha y hora</span>
-          <strong>
-            {{ formatearFecha(pagoRegistrado.fecha_hora_pago) }}
-          </strong>
+          <strong>{{ formatearFecha(pagoRegistrado.fecha_hora_pago) }}</strong>
         </div>
       </div>
 

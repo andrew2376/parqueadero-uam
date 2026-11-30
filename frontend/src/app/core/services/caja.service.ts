@@ -38,6 +38,23 @@ export interface PagoRegistrado {
   clave_idempotencia: string;
 }
 
+export interface OrdenMercadoPagoSolicitud {
+  liquidacion_id: string;
+  email: string;
+  clave_idempotencia: string;
+}
+
+export interface OrdenMercadoPagoRespuesta {
+  orden_id: string;
+  cobro_id: string | null;
+  liquidacion_id: string | null;
+  estado: string;
+  valor: string | number;
+  moneda: string;
+  checkout_url: string | null;
+  external_reference: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -63,6 +80,15 @@ export class CajaService {
   ): Observable<PagoRegistrado> {
     return this.http.post<PagoRegistrado>(
       `${this.apiUrl}/efectivo`,
+      datos
+    );
+  }
+
+  crearOrdenMercadoPago(
+    datos: OrdenMercadoPagoSolicitud
+  ): Observable<OrdenMercadoPagoRespuesta> {
+    return this.http.post<OrdenMercadoPagoRespuesta>(
+      `${this.apiUrl}/mercado-pago/ordenes`,
       datos
     );
   }
