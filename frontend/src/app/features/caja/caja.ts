@@ -7,8 +7,11 @@ import { finalize } from 'rxjs/operators';
 import {
   CajaService,
   LiquidacionConsulta,
-  PagoRegistrado
+  PagoRegistrado,
+  OrdenMercadoPagoRespuesta
 } from '../../core/services/caja.service';
+
+type MedioPago = 'EFECTIVO' | 'MERCADO_PAGO';
 
 @Component({
   selector: 'app-caja',
@@ -20,17 +23,23 @@ import {
 export class CajaComponent {
   placa = '';
   efectivoRecibido: number | null = null;
+  correoMercadoPago = '';
+
+  medioPagoSeleccionado: MedioPago = 'EFECTIVO';
 
   liquidacion: LiquidacionConsulta | null = null;
   pagoRegistrado: PagoRegistrado | null = null;
+  ordenMercadoPago: OrdenMercadoPagoRespuesta | null = null;
 
   consultando = false;
   procesandoPago = false;
+  verificandoPago = false;
 
   mensajeError = '';
   mensajeExito = '';
 
-  private claveIdempotencia = '';
+  private claveIdempotenciaEfectivo = '';
+  private claveIdempotenciaMercadoPago = '';
 
   constructor(private cajaService: CajaService) {}
 
@@ -68,21 +77,33 @@ export class CajaComponent {
     );
   }
 
+  get puedeCrearOrdenMercadoPago(): boolean {
+    return (
+      !!this.liquidacion &&
+      this.liquidacion.requiere_pago &&
+      !this.liquidacion.pagado &&
+      !this.liquidacion.sin_cargo &&
+      !this.procesandoPago &&
+      this.esCorreoValido(this.correoMercadoPago)
+    );
+  }
+
   consultarCobro(): void {
     const placaNormalizada = this.placa.trim().toUpperCase();
 
-    if (!/^[A-Z0-9]{5,6}$/.test(placaNormalizada)) {
-      this.limpiarMensajes();
+if (!/^[A-Z0-9]{5,10}$/.test(placaNormalizada)) {      this.limpiarMensajes();
       this.mensajeError =
-        'Ingresa una placa válida de 5 o 6 caracteres.';
+        'Ingresa una placa válida de 5 o 10 caracteres.';
       return;
     }
 
     this.consultando = true;
     this.liquidacion = null;
     this.pagoRegistrado = null;
+    this.ordenMercadoPago = null;
     this.efectivoRecibido = null;
-    this.claveIdempotencia = '';
+    this.claveIdempotenciaEfectivo = '';
+    this.claveIdempotenciaMercadoPago = '';
     this.limpiarMensajes();
 
     this.cajaService.consultarLiquidacion(placaNormalizada)
@@ -93,20 +114,7 @@ export class CajaComponent {
       )
       .subscribe({
         next: (respuesta) => {
-          this.liquidacion = respuesta;
-          this.placa = respuesta.placa;
-
-          if (respuesta.pagado) {
-            this.mensajeExito =
-              'Esta liquidación ya se encuentra pagada.';
-          } else if (respuesta.sin_cargo) {
-            this.mensajeExito =
-              'Esta estancia no tiene ningún valor pendiente. Es SIN CARGO.';
-          } else {
-            this.claveIdempotencia = this.generarClaveIdempotencia();
-            this.mensajeExito =
-              'Liquidación consultada correctamente. El valor quedó congelado.';
-          }
+          this.procesarLiquidacionConsultada(respuesta);
         },
         error: (error) => {
           this.mensajeError =
@@ -121,8 +129,8 @@ export class CajaComponent {
       return;
     }
 
-    if (!this.claveIdempotencia) {
-      this.claveIdempotencia = this.generarClaveIdempotencia();
+    if (!this.claveIdempotenciaEfectivo) {
+      this.claveIdempotenciaEfectivo = this.generarClaveIdempotencia();
     }
 
     this.procesandoPago = true;
@@ -130,7 +138,7 @@ export class CajaComponent {
 
     this.cajaService.registrarPagoEfectivo({
       liquidacion_id: this.liquidacion.liquidacion_id,
-      clave_idempotencia: this.claveIdempotencia,
+      clave_idempotencia: this.claveIdempotenciaEfectivo,
       valor: this.liquidacion.valor_total
     })
       .pipe(
@@ -153,7 +161,7 @@ export class CajaComponent {
             };
           }
 
-          this.mensajeExito = '¡Pago registrado correctamente!';
+          this.mensajeExito = '¡Pago en efectivo registrado correctamente!';
         },
         error: (error) => {
           this.mensajeError =
@@ -163,12 +171,100 @@ export class CajaComponent {
       });
   }
 
+  crearOrdenMercadoPago(): void {
+    if (!this.liquidacion || !this.puedeCrearOrdenMercadoPago) {
+      return;
+    }
+
+    if (!this.claveIdempotenciaMercadoPago) {
+      this.claveIdempotenciaMercadoPago = this.generarClaveIdempotencia();
+    }
+
+    this.procesandoPago = true;
+    this.limpiarMensajes();
+
+    this.cajaService.crearOrdenMercadoPago({
+      liquidacion_id: this.liquidacion.liquidacion_id,
+      email: this.correoMercadoPago.trim().toLowerCase(),
+      clave_idempotencia: this.claveIdempotenciaMercadoPago
+    })
+      .pipe(
+        finalize(() => {
+          this.procesandoPago = false;
+        })
+      )
+      .subscribe({
+        next: (respuesta) => {
+          this.ordenMercadoPago = respuesta;
+
+          if (!respuesta.checkout_url) {
+            this.mensajeError =
+              'La orden fue creada, pero el backend no devolvió un enlace de pago.';
+            return;
+          }
+
+          this.mensajeExito =
+            'Orden creada correctamente. Te estamos dirigiendo a Mercado Pago.';
+
+          window.location.assign(respuesta.checkout_url);
+        },
+        error: (error) => {
+          this.mensajeError =
+            error.error?.detail ||
+            'No fue posible crear la orden de Mercado Pago. Intenta nuevamente.';
+        }
+      });
+  }
+
+  verificarEstadoPago(): void {
+    if (!this.liquidacion || this.verificandoPago) {
+      return;
+    }
+
+    this.verificandoPago = true;
+    this.limpiarMensajes();
+
+    this.cajaService.consultarLiquidacion(this.liquidacion.placa)
+      .pipe(
+        finalize(() => {
+          this.verificandoPago = false;
+        })
+      )
+      .subscribe({
+        next: (respuesta) => {
+          this.procesarLiquidacionConsultada(respuesta);
+
+          if (respuesta.pagado) {
+            this.mensajeExito =
+              '¡El backend confirmó que la liquidación está pagada!';
+          } else {
+            this.mensajeExito =
+              'El pago todavía no aparece confirmado. Puedes verificar nuevamente en unos momentos.';
+          }
+        },
+        error: (error) => {
+          this.mensajeError =
+            error.error?.detail ||
+            'No fue posible verificar el estado del pago.';
+        }
+      });
+  }
+
+  seleccionarMedioPago(medio: MedioPago): void {
+    this.medioPagoSeleccionado = medio;
+    this.limpiarMensajes();
+  }
+
   nuevaConsulta(): void {
     this.placa = '';
     this.liquidacion = null;
     this.pagoRegistrado = null;
+    this.ordenMercadoPago = null;
     this.efectivoRecibido = null;
-    this.claveIdempotencia = '';
+    this.correoMercadoPago = '';
+    this.medioPagoSeleccionado = 'EFECTIVO';
+    this.claveIdempotenciaEfectivo = '';
+    this.claveIdempotenciaMercadoPago = '';
     this.limpiarMensajes();
   }
 
@@ -186,6 +282,28 @@ export class CajaComponent {
     }
 
     return new Date(fecha).toLocaleString('es-CO');
+  }
+
+  private procesarLiquidacionConsultada(
+    respuesta: LiquidacionConsulta
+  ): void {
+    this.liquidacion = respuesta;
+    this.placa = respuesta.placa;
+
+    if (respuesta.pagado) {
+      this.mensajeExito =
+        'Esta liquidación ya se encuentra pagada.';
+    } else if (respuesta.sin_cargo) {
+      this.mensajeExito =
+        'Esta estancia no tiene ningún valor pendiente. Es SIN CARGO.';
+    } else {
+      this.mensajeExito =
+        'Liquidación consultada correctamente. El valor quedó congelado.';
+    }
+  }
+
+  private esCorreoValido(correo: string): boolean {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim());
   }
 
   private generarClaveIdempotencia(): string {
